@@ -21,7 +21,7 @@ function party(txt) {
 }
 
 // ---------- stato ----------
-const S = { argo: [], argoRun: null, me: null, members: [], chores: [], comps: [], pts: {}, view: null, open: null, checks: {}, self: {}, photos: {}, photoUrls: {}, pair: null, newIcon: 'bed', busy: false };
+const S = { phone: [], argo: [], argoRun: null, me: null, members: [], chores: [], comps: [], pts: {}, view: null, open: null, checks: {}, self: {}, photos: {}, photoUrls: {}, pair: null, newIcon: 'bed', busy: false };
 const kids = () => S.members.filter(m => m.role === 'child');
 const viewing = () => S.members.find(m => m.id === S.view);
 
@@ -36,24 +36,40 @@ function chState(c) {
 
 async function load() {
   const since = new Date(Date.now() - 62 * 864e5).toISOString().slice(0, 10);
-  const [m, c, k, p, a, ar] = await Promise.all([
+  const [m, c, k, p, a, ar, ph] = await Promise.all([
     sb.from('members').select('*').order('role', { ascending: false }).order('created_at'),
     sb.from('chores').select('*').eq('active', true).order('sort').order('created_at'),
     sb.from('completions').select('*').gte('done_on', since).order('done_at', { ascending: false }),
     sb.from('member_points').select('*'),
     sb.from('argo_items').select('id,member_id,kind,day,due_on,subject,title,body,value,teacher,data').gte('day', new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10)).order('day', { ascending: false }).limit(800),
     sb.from('argo_runs').select('started_at,ok,message').order('started_at', { ascending: false }).limit(1),
+    sb.from('phone_time').select('*').gte('day', new Date(Date.now() - 15 * 864e5).toISOString().slice(0, 10)).order('day', { ascending: false }),
   ]);
   const err = m.error || c.error || k.error || p.error;
   if (err) throw err;
   S.members = m.data; S.chores = c.data; S.comps = k.data;
   S.pts = Object.fromEntries(p.data.map(r => [r.member_id, r]));
-  S.argo = a.data || []; S.argoRun = ar.data?.[0] || null;
+  S.phone = ph.data || []; S.argo = a.data || []; S.argoRun = ar.data?.[0] || null;
 }
 
 // ---------- schermate ----------
 const dIt = s => s ? new Date(s + 'T12:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
 const cap = (t, n = 140) => { t = String(t ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+const hm = m => { m = Math.round(m || 0); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; };
+function phoneLine(kid) {
+  const t = S.phone.find(x => x.member_id === kid.id && x.day === today());
+  const y = S.phone.find(x => x.member_id === kid.id && x.day < today());
+  if (!t && !y) return '';
+  const ch = S.chores.find(c => c.auto && c.member_id === kid.id);
+  const won = y && ch && S.comps.find(x => x.chore_id === ch.id && x.done_on === y.day);
+  const lim = t?.quota != null ? ` su ${hm(t.quota)}` : '';
+  const pct = t?.quota ? Math.min(100, t.counted_minutes / t.quota * 100) : 0;
+  return `<div class="card goal" style="margin-top:12px"><div class="nums"><span class="tname">📱 Telefono oggi</span><span class="small nw">da Qustodio</span></div>
+   <div class="nums"><span class="big">${hm(t?.counted_minutes)}<span class="small">${lim}</span></span></div>
+   ${t?.quota ? `<div class="meter"><i style="width:${pct}%;background:${pct >= 100 ? 'var(--bad)' : pct > 80 ? 'var(--warn)' : 'var(--ok)'}"></i></div>` : ''}
+   <div class="small">Sotto il limite: +10 punti, +20 se fai anche i compiti. Si contano a mezzanotte.</div>
+   ${y ? `<div class="small">${dIt(y.day)}: ${hm(y.counted_minutes)}${y.quota != null ? ' su ' + hm(y.quota) : ''}${won ? ` · <b style="color:var(--ok)">+${won.points}</b>` : y.quota != null && y.counted_minutes > y.quota ? ' · sopra il limite' : ''}</div>` : ''}</div>`;
+}
 function registro(kid, parent) {
   const t = today(), all = S.argo.filter(x => x.member_id === kid.id);
   if (!all.length && !S.argoRun) return '';
@@ -83,7 +99,7 @@ function registro(kid, parent) {
 function kidView(kid) {
   const p = S.pts[kid.id] || { points: 0, pending: 0 };
   const goal = kid.jar_goal || 60, miss = Math.max(0, goal - Math.max(0, p.points));
-  const tiles = S.chores.filter(c => c.member_id === kid.id).map(c => {
+  const tiles = S.chores.filter(c => c.member_id === kid.id && !c.auto).map(c => {
     const s = chState(c);
     return `<button class="tile ${s.st === 'ok' ? 'ok' : s.st === 'wait' ? 'wait' : ''}" data-kt="${c.id}" aria-label="${esc(c.title)}">
       ${s.st === 'ok' ? '<span class="badge">✓</span>' : s.st === 'wait' ? '<span class="badge">…</span>' : ''}
@@ -108,7 +124,7 @@ function teenView(kid) {
     const lab = late > 0 ? `in ritardo di ${late} ${late > 1 ? 'giorni' : 'giorno'}` : late === 0 ? 'da fare oggi' : `ogni ${c.every_days} giorni`;
     return `<div class="fresh"><i style="width:${Math.max(8, r * 100)}%;background:${col}"></i></div><div class="small">${lab}</div>`;
   };
-  const rows = S.chores.filter(c => c.member_id === kid.id && !(c.source_key && c.due_on < today() && chState(c).st === 'todo')).sort((a, b) => (a.due_on || '9').localeCompare(b.due_on || '9') || a.sort - b.sort).map(c => {
+  const rows = S.chores.filter(c => c.member_id === kid.id && !c.auto && !(c.source_key && c.due_on < today() && chState(c).st === 'todo')).sort((a, b) => (a.due_on || '9').localeCompare(b.due_on || '9') || a.sort - b.sort).map(c => {
     const s = chState(c), o = S.open === c.id && s.st === 'todo';
     const ck = S.checks[c.id] || [], steps = c.steps || [];
     const all = ck.filter(Boolean).length === steps.length;
@@ -129,6 +145,7 @@ function teenView(kid) {
   <div class="card goal" style="margin-top:18px"><div class="nums"><span class="tname">Questa settimana</span><span class="small nw">riparte lunedì</span></div>
    <div class="nums"><span class="big">${p.week_points} <span class="small">punti</span></span></div>
    ${p.pending ? `<div class="small">+${p.pending} in attesa di approvazione</div>` : ''}${p.lost ? `<div class="small">−${p.lost} per giorni saltati</div>` : ''}</div>
+  ${phoneLine(kid)}
   <h2 class="sec">Mansioni e compiti</h2><div>${rows || '<p class="empty">Nessuna mansione</p>'}</div>
   ${registro(kid, S.me.role === 'parent')}
   <p class="small" style="margin-top:16px">Premi, desideri, serie di giorni e salvadanaio arrivano nelle prossime tappe.</p></div>`;
@@ -149,12 +166,12 @@ function parView() {
   }).join('') : '<p class="empty">Tutto approvato. Bel lavoro, famiglia.</p>';
 
   const week = kids().map(k => {
-    const p = S.pts[k.id] || {}, cs = S.chores.filter(c => c.member_id === k.id && c.points > 0);
+    const p = S.pts[k.id] || {}, cs = S.chores.filter(c => c.member_id === k.id && c.points > 0 && !c.auto);
     const done = cs.filter(c => chState(c).st !== 'todo').length;
-    return `<div class="card"><div class="tname">${esc(k.display_name)}</div><div class="big">${p.week_points || 0} ${isLittle(k) ? '★' : 'pt'}</div><div class="small">In tutto: ${p.points || 0}</div><div class="small">Mansioni fatte ora: ${done} di ${cs.length}</div></div>`;
+    return `<div class="card"><div class="tname">${esc(k.display_name)}</div><div class="big">${p.week_points || 0} ${isLittle(k) ? '★' : 'pt'}</div><div class="small">In tutto: ${p.points || 0}</div><div class="small">Mansioni fatte ora: ${done} di ${cs.length}</div>${(() => { const t = S.phone.find(x => x.member_id === k.id && x.day === today()); return t ? `<div class="small">Telefono oggi: ${hm(t.counted_minutes)}${t.quota != null ? ' su ' + hm(t.quota) : ''}</div>` : ''; })()}</div>`;
   }).join('');
 
-  const ed = k => S.chores.filter(c => c.member_id === k.id && !(c.source_key && c.due_on < today())).map(c => `<div class="edit"><div><div class="tname">${esc(c.title)}</div><div class="small">${c.points === 0 ? 'Si fa e basta' : ''}${c.points === 0 ? ' · ' : ''}${c.every_days ? (c.every_days === 1 ? 'ogni giorno' : 'ogni ' + c.every_days + ' giorni') : 'una volta'}${c.needs_photo ? ' · con foto' : ''}${c.missed_penalty ? ' · se saltata −' + c.missed_penalty : ''}${c.steps?.length ? ' · ' + c.steps.length + ' passaggi' : ''}</div><button class="del" data-del="${c.id}">Togli</button></div>
+  const ed = k => S.chores.filter(c => c.member_id === k.id && !c.auto && !(c.source_key && c.due_on < today())).map(c => `<div class="edit"><div><div class="tname">${esc(c.title)}</div><div class="small">${c.points === 0 ? 'Si fa e basta' : ''}${c.points === 0 ? ' · ' : ''}${c.every_days ? (c.every_days === 1 ? 'ogni giorno' : 'ogni ' + c.every_days + ' giorni') : 'una volta'}${c.needs_photo ? ' · con foto' : ''}${c.missed_penalty ? ' · se saltata −' + c.missed_penalty : ''}${c.steps?.length ? ' · ' + c.steps.length + ' passaggi' : ''}</div><button class="del" data-del="${c.id}">Togli</button></div>
     <div class="stepper"><button data-pm="${c.id}:-5" aria-label="Meno 5 punti">−</button><output>${c.points}</output><button data-pm="${c.id}:5" aria-label="Più 5 punti">+</button></div></div>`).join('');
 
 
