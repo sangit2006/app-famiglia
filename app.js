@@ -21,7 +21,7 @@ function party(txt) {
 }
 
 // ---------- stato ----------
-const S = { me: null, members: [], chores: [], comps: [], pts: {}, view: null, open: null, checks: {}, self: {}, photos: {}, photoUrls: {}, pair: null, newIcon: 'bed', busy: false };
+const S = { phone: [], argo: [], argoRun: null, me: null, members: [], chores: [], comps: [], pts: {}, view: null, open: null, checks: {}, self: {}, photos: {}, photoUrls: {}, pair: null, newIcon: 'bed', busy: false };
 const kids = () => S.members.filter(m => m.role === 'child');
 const viewing = () => S.members.find(m => m.id === S.view);
 
@@ -36,19 +36,66 @@ function chState(c) {
 
 async function load() {
   const since = new Date(Date.now() - 62 * 864e5).toISOString().slice(0, 10);
-  const [m, c, k, p] = await Promise.all([
+  const [m, c, k, p, a, ar, ph] = await Promise.all([
     sb.from('members').select('*').order('role', { ascending: false }).order('created_at'),
     sb.from('chores').select('*').eq('active', true).order('sort').order('created_at'),
     sb.from('completions').select('*').gte('done_on', since).order('done_at', { ascending: false }),
     sb.from('member_points').select('*'),
+    sb.from('argo_items').select('id,member_id,kind,day,due_on,subject,title,body,value,teacher,data').gte('day', new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10)).order('day', { ascending: false }).limit(800),
+    sb.from('argo_runs').select('started_at,ok,message').order('started_at', { ascending: false }).limit(1),
+    sb.from('phone_time').select('*').gte('day', new Date(Date.now() - 15 * 864e5).toISOString().slice(0, 10)).order('day', { ascending: false }),
   ]);
   const err = m.error || c.error || k.error || p.error;
   if (err) throw err;
   S.members = m.data; S.chores = c.data; S.comps = k.data;
   S.pts = Object.fromEntries(p.data.map(r => [r.member_id, r]));
+  S.phone = ph.data || []; S.argo = a.data || []; S.argoRun = ar.data?.[0] || null;
 }
 
 // ---------- schermate ----------
+const dIt = s => s ? new Date(s + 'T12:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+const cap = (t, n = 140) => { t = String(t ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+const hm = m => { m = Math.round(m || 0); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; };
+function phoneLine(kid) {
+  const t = S.phone.find(x => x.member_id === kid.id && x.day === today());
+  const y = S.phone.find(x => x.member_id === kid.id && x.day < today());
+  if (!t && !y) return '';
+  const ch = S.chores.find(c => c.auto && c.member_id === kid.id);
+  const won = y && ch && S.comps.find(x => x.chore_id === ch.id && x.done_on === y.day);
+  const lim = t?.quota != null ? ` su ${hm(t.quota)}` : '';
+  const pct = t?.quota ? Math.min(100, t.counted_minutes / t.quota * 100) : 0;
+  return `<div class="card goal" style="margin-top:12px"><div class="nums"><span class="tname">📱 Telefono oggi</span><span class="small nw">da Qustodio</span></div>
+   <div class="nums"><span class="big">${hm(t?.counted_minutes)}<span class="small">${lim}</span></span></div>
+   ${t?.quota ? `<div class="meter"><i style="width:${pct}%;background:${pct >= 100 ? 'var(--bad)' : pct > 80 ? 'var(--warn)' : 'var(--ok)'}"></i></div>` : ''}
+   <div class="small">Sotto il limite: +10 punti, +20 se fai anche i compiti. Si contano a mezzanotte.</div>
+   ${y ? `<div class="small">${dIt(y.day)}: ${hm(y.counted_minutes)}${y.quota != null ? ' su ' + hm(y.quota) : ''}${won ? ` · <b style="color:var(--ok)">+${won.points}</b>` : y.quota != null && y.counted_minutes > y.quota ? ' · sopra il limite' : ''}</div>` : ''}</div>`;
+}
+function registro(kid, parent) {
+  const t = today(), all = S.argo.filter(x => x.member_id === kid.id);
+  if (!all.length && !S.argoRun) return '';
+  const list = (rows, f, empty) => rows.length ? rows.map(f).join('') : `<p class="empty">${empty}</p>`;
+  const li = (a, b, c) => `<div class="edit"><div><div class="tname">${a}</div>${b ? `<div class="small">${b}</div>` : ''}</div>${c ? `<span class="pts">${c}</span>` : '<span></span>'}</div>`;
+  const comp = all.filter(x => x.kind === 'compito' && x.due_on >= t).sort((a, b) => a.due_on.localeCompare(b.due_on));
+  const agenda = all.filter(x => x.kind === 'promemoria' && x.day >= t).sort((a, b) => a.day.localeCompare(b.day));
+  const voti = all.filter(x => x.kind === 'voto').slice(0, 12);
+  const ass = all.filter(x => x.kind === 'assenza' && x.value !== 'fuori classe' && x.day <= t).slice(0, 10);
+  const note = all.filter(x => x.kind === 'nota').slice(0, 10);
+  const bach = all.filter(x => x.kind === 'bacheca' || x.kind === 'bacheca_alunno').slice(0, 8);
+  const coll = all.filter(x => x.kind === 'colloquio' && x.day >= t);
+  const AS = { A: 'Assenza', I: 'Ingresso in ritardo', U: 'Uscita anticipata' };
+  const run = S.argoRun;
+  return `<details class="card" style="margin-top:12px"><summary class="tname" style="cursor:pointer">📚 Registro di scuola${comp.length ? ` · ${comp.length} compiti in arrivo` : ''}</summary>
+  <p class="small" style="margin:6px 0 0">${run ? (run.ok ? 'Aggiornato ' : 'Ultimo tentativo non riuscito ') + new Date(run.started_at).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : ''}. Si aggiorna da solo alle 14 e alle 20.${parent ? ' <button class="del" style="color:var(--acc)" data-argo="1">Aggiorna ora</button>' : ''}</p>
+  <h3 class="sec" style="font-size:16px">Compiti in arrivo</h3>${list(comp, x => li(esc(x.subject || ''), esc(cap(x.title, 220)), dIt(x.due_on)), 'Nessun compito segnato')}
+  ${agenda.length ? `<h3 class="sec" style="font-size:16px">Agenda (verifiche e avvisi)</h3>${list(agenda, x => li(esc(cap(x.title, 160)), esc(x.teacher || ''), dIt(x.day)), '')}` : ''}
+  <h3 class="sec" style="font-size:16px">Voti</h3>${list(voti, x => li(esc(x.subject || ''), esc([dIt(x.day), cap(x.title, 80), cap(x.body, 120)].filter(Boolean).join(' · ')), `<span style="font-size:20px">${esc(x.value || '')}</span>`), 'Nessun voto')}
+  <h3 class="sec" style="font-size:16px">Assenze e ritardi</h3>${list(ass, x => li(AS[x.value] || esc(x.title || x.value || 'Evento'), esc([dIt(x.day), x.data?.daGiustificare ? 'da giustificare' : '', cap(x.body, 100)].filter(Boolean).join(' · ')), ''), 'Nessuna')}
+  ${note.length ? `<h3 class="sec" style="font-size:16px">Note</h3>${list(note, x => li(esc(x.title || 'Nota'), esc([dIt(x.day), cap(x.body, 200), x.teacher].filter(Boolean).join(' · ')), ''), '')}` : ''}
+  ${parent && coll.length ? `<h3 class="sec" style="font-size:16px">Colloqui prenotati</h3>${list(coll, x => li(esc(x.title || 'Docente'), esc([x.value, x.data?.luogo].filter(Boolean).join(' · ')), dIt(x.day)), '')}` : ''}
+  <h3 class="sec" style="font-size:16px">Comunicazioni</h3>${list(bach, x => li(esc(cap(x.title || 'Comunicazione', 60)), esc([dIt(x.day), cap(x.body, 200)].filter(Boolean).join(' · ')), ''), 'Nessuna')}
+  </details>`;
+}
+
 function kidView(kid) {
   const p = S.pts[kid.id] || { points: 0, pending: 0 };
   const goal = kid.jar_goal || 60, miss = Math.max(0, goal - Math.max(0, p.points));
@@ -77,7 +124,7 @@ function teenView(kid) {
     const lab = late > 0 ? `in ritardo di ${late} ${late > 1 ? 'giorni' : 'giorno'}` : late === 0 ? 'da fare oggi' : `ogni ${c.every_days} giorni`;
     return `<div class="fresh"><i style="width:${Math.max(8, r * 100)}%;background:${col}"></i></div><div class="small">${lab}</div>`;
   };
-  const rows = S.chores.filter(c => c.member_id === kid.id && !c.auto).map(c => {
+  const rows = S.chores.filter(c => c.member_id === kid.id && !c.auto && !(c.source_key && c.due_on < today() && chState(c).st === 'todo')).sort((a, b) => (a.due_on || '9').localeCompare(b.due_on || '9') || a.sort - b.sort).map(c => {
     const s = chState(c), o = S.open === c.id && s.st === 'todo';
     const ck = S.checks[c.id] || [], steps = c.steps || [];
     const all = ck.filter(Boolean).length === steps.length;
@@ -85,7 +132,7 @@ function teenView(kid) {
     const ph = S.photos[c.id], can = all && (!needPhoto || ph);
     const dbl = S.self[c.id] ? 2 : 1;
     return `<div class="row"><span class="dot ${s.st}">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '…' : ''}</span>
-    <button style="text-align:left" data-open="${c.id}" aria-expanded="${o}"><div class="tname">${esc(c.title)}</div>${s.st === 'wait' ? '<div class="small">In attesa di mamma o babbo</div>' : s.st === 'ok' ? '<div class="small">Fatto</div>' : fresh(c, s)}</button>
+    <button style="text-align:left" data-open="${c.id}" aria-expanded="${o}"><div class="tname">${esc(c.title)}</div>${c.due_on && s.st === 'todo' ? `<div class="small">per ${dIt(c.due_on)}</div>` : ''}${s.st === 'wait' ? '<div class="small">In attesa di mamma o babbo</div>' : s.st === 'ok' ? '<div class="small">Fatto</div>' : fresh(c, s)}</button>
     <span class="pts">${c.points ? '+' + (s.last ? s.last.points : c.points * dbl) : c.missed_penalty ? '<span class="small">se salti −' + c.missed_penalty + '</span>' : '0'}</span>
     ${o ? `<div class="open">${steps.map((t, i) => `<label class="step"><input type="checkbox" data-ck="${c.id}:${i}" ${ck[i] ? 'checked' : ''}>${esc(t)}</label>`).join('')}
       ${c.needs_photo ? `<div class="photo">${ph ? `<img src="${ph.url}" alt="Foto della prova">` : ''}<label>${ph ? 'Cambia foto' : 'Aggiungi foto come prova'}<input type="file" accept="image/*" data-ph="${c.id}"></label></div>` : ''}
@@ -98,7 +145,9 @@ function teenView(kid) {
   <div class="card goal" style="margin-top:18px"><div class="nums"><span class="tname">Questa settimana</span><span class="small nw">riparte lunedì</span></div>
    <div class="nums"><span class="big">${p.week_points} <span class="small">punti</span></span></div>
    ${p.pending ? `<div class="small">+${p.pending} in attesa di approvazione</div>` : ''}${p.lost ? `<div class="small">−${p.lost} per giorni saltati</div>` : ''}</div>
+  ${phoneLine(kid)}
   <h2 class="sec">Mansioni e compiti</h2><div>${rows || '<p class="empty">Nessuna mansione</p>'}</div>
+  ${registro(kid, S.me.role === 'parent')}
   <p class="small" style="margin-top:16px">Premi, desideri, serie di giorni e salvadanaio arrivano nelle prossime tappe.</p></div>`;
 }
 
@@ -119,10 +168,10 @@ function parView() {
   const week = kids().map(k => {
     const p = S.pts[k.id] || {}, cs = S.chores.filter(c => c.member_id === k.id && c.points > 0 && !c.auto);
     const done = cs.filter(c => chState(c).st !== 'todo').length;
-    return `<div class="card"><div class="tname">${esc(k.display_name)}</div><div class="big">${p.week_points || 0} ${isLittle(k) ? '★' : 'pt'}</div><div class="small">In tutto: ${p.points || 0}</div><div class="small">Mansioni fatte ora: ${done} di ${cs.length}</div></div>`;
+    return `<div class="card"><div class="tname">${esc(k.display_name)}</div><div class="big">${p.week_points || 0} ${isLittle(k) ? '★' : 'pt'}</div><div class="small">In tutto: ${p.points || 0}</div><div class="small">Mansioni fatte ora: ${done} di ${cs.length}</div>${(() => { const t = S.phone.find(x => x.member_id === k.id && x.day === today()); return t ? `<div class="small">Telefono oggi: ${hm(t.counted_minutes)}${t.quota != null ? ' su ' + hm(t.quota) : ''}</div>` : ''; })()}</div>`;
   }).join('');
 
-  const ed = k => S.chores.filter(c => c.member_id === k.id && !c.auto).map(c => `<div class="edit"><div><div class="tname">${esc(c.title)}</div><div class="small">${c.points === 0 ? 'Si fa e basta' : ''}${c.points === 0 ? ' · ' : ''}${c.every_days ? (c.every_days === 1 ? 'ogni giorno' : 'ogni ' + c.every_days + ' giorni') : 'una volta'}${c.needs_photo ? ' · con foto' : ''}${c.missed_penalty ? ' · se saltata −' + c.missed_penalty : ''}${c.steps?.length ? ' · ' + c.steps.length + ' passaggi' : ''}</div><button class="del" data-del="${c.id}">Togli</button></div>
+  const ed = k => S.chores.filter(c => c.member_id === k.id && !c.auto && !(c.source_key && c.due_on < today())).map(c => `<div class="edit"><div><div class="tname">${esc(c.title)}</div><div class="small">${c.points === 0 ? 'Si fa e basta' : ''}${c.points === 0 ? ' · ' : ''}${c.every_days ? (c.every_days === 1 ? 'ogni giorno' : 'ogni ' + c.every_days + ' giorni') : 'una volta'}${c.needs_photo ? ' · con foto' : ''}${c.missed_penalty ? ' · se saltata −' + c.missed_penalty : ''}${c.steps?.length ? ' · ' + c.steps.length + ' passaggi' : ''}</div><button class="del" data-del="${c.id}">Togli</button></div>
     <div class="stepper"><button data-pm="${c.id}:-5" aria-label="Meno 5 punti">−</button><output>${c.points}</output><button data-pm="${c.id}:5" aria-label="Più 5 punti">+</button></div></div>`).join('');
 
 
@@ -131,6 +180,7 @@ function parView() {
     <div class="card">
       <div class="edit" style="border:0;padding-top:0"><div><div class="tname">Telefono di ${esc(k.display_name)}</div><div class="small">${k.user_id ? 'Collegato. Puoi collegarne un altro se serve.' : 'Non ancora collegato'}</div></div><button class="btn ${k.user_id ? 'ghost' : 'acc'}" data-pair="${k.id}">Collega</button></div>
       ${pairBox(k)}
+      ${registro(k, true)}
       ${isLittle(k) ? `<div class="edit"><div><div class="tname">Premio del barattolo</div><input type="text" data-prize="${k.id}" value="${esc(k.jar_prize || '')}" maxlength="40" style="margin-top:6px"></div><div class="stepper"><button data-goal="${k.id}:-10" aria-label="Meno 10">−</button><output>${k.jar_goal}</output><button data-goal="${k.id}:10" aria-label="Più 10">+</button></div></div>` : ''}
       ${ed(k)}
       <details style="margin-top:10px"><summary class="tname" style="cursor:pointer">+ Nuova mansione per ${esc(k.display_name)}</summary>
@@ -246,6 +296,13 @@ document.addEventListener('click', async e => {
     const c = S.chores.find(x => x.id === d.del);
     el.textContent = 'Tocca ancora per togliere'; if (!el.dataset.sure) { el.dataset.sure = 1; return; }
     await sb.from('chores').update({ active: false }).eq('id', c.id); toast('Tolta: "' + c.title + '"'); await refresh(); return;
+  }
+  if (d.argo) {
+    el.textContent = 'Sto leggendo Argo…'; el.disabled = true;
+    const { data: { session } } = await sb.auth.getSession();
+    const r = await fetch(URL_ + '/functions/v1/argo-sync', { method: 'POST', headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: '{}' }).then(r => r.json()).catch(() => ({}));
+    toast(r.ok ? 'Registro aggiornato' : 'Argo non ha risposto: ' + (r.message || 'riprova più tardi'));
+    await refresh(); return;
   }
   if (d.icon) { S.newIcon = d.icon; el.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); return; }
   if (d.pair) {
