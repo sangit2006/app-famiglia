@@ -51,7 +51,7 @@ async function load() {
 // ---------- schermate ----------
 function kidView(kid) {
   const p = S.pts[kid.id] || { points: 0, pending: 0 };
-  const goal = kid.jar_goal || 60, miss = Math.max(0, goal - p.points);
+  const goal = kid.jar_goal || 60, miss = Math.max(0, goal - Math.max(0, p.points));
   const tiles = S.chores.filter(c => c.member_id === kid.id).map(c => {
     const s = chState(c);
     return `<button class="tile ${s.st === 'ok' ? 'ok' : s.st === 'wait' ? 'wait' : ''}" data-kt="${c.id}" aria-label="${esc(c.title)}">
@@ -60,7 +60,7 @@ function kidView(kid) {
   }).join('');
   return `<div class="kid kidscr">
   <div class="top"><span class="avt">${FOX}</span><div class="hi">Ciao ${esc(kid.display_name)}!</div><span class="chip">${STAR}${p.points}</span></div>
-  <div class="jarbox">${jar(Math.min(p.points, goal), Math.min(p.pending, Math.max(0, goal - p.points)), goal)}
+  <div class="jarbox">${jar(Math.max(0, Math.min(p.points, goal)), Math.min(p.pending, Math.max(0, goal - Math.max(0, p.points))), goal)}
    <div class="prize">${CONE}<div class="miss">${miss ? '−' + miss + ' ★' : 'Tuo!'}</div><div class="lab">${esc(kid.jar_prize || 'Il premio')}</div>${miss ? '' : '<div class="lab">Dillo a mamma e babbo!</div>'}</div></div>
   ${p.pending ? '<p class="full">Le stelline tratteggiate aspettano mamma o babbo</p>' : ''}
   <div class="tiles">${tiles || '<p>Nessuna mansione per oggi</p>'}</div></div>`;
