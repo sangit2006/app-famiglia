@@ -106,6 +106,7 @@ function parView() {
   const pend = S.comps.filter(x => x.status === 'pending');
   const name = id => S.members.find(m => m.id === id);
   const chore = id => S.chores.find(c => c.id === id);
+  const pairBox = k => S.pair && S.pair.member === k.id ? `<div class="qr">${S.pair.img}<div class="small">${k.role==='parent'?'Sull\'altro dispositivo apri l\'app e scrivi il codice in basso, oppure inquadra il QR:':'Inquadra con la fotocamera del telefono di '+esc(k.display_name)+', oppure apri l\'app sul suo telefono e scrivi il codice:'}</div><div class="code">${S.pair.code}</div><div class="small">Vale 15 minuti, una volta sola.</div></div>` : '';
   const ap = pend.length ? pend.map(x => {
     const k = name(x.member_id), c = chore(x.chore_id), little = isLittle(k);
     return `<div class="appr"><span class="av" style="background:${k?.color || '#888'}">${esc(k?.display_name[0])}</span>
@@ -124,7 +125,6 @@ function parView() {
   const ed = k => S.chores.filter(c => c.member_id === k.id).map(c => `<div class="edit"><div><div class="tname">${esc(c.title)}</div><div class="small">${c.points === 0 ? 'Si fa e basta' : ''}${c.points === 0 ? ' · ' : ''}${c.every_days ? (c.every_days === 1 ? 'ogni giorno' : 'ogni ' + c.every_days + ' giorni') : 'una volta'}${c.needs_photo ? ' · con foto' : ''}${c.steps?.length ? ' · ' + c.steps.length + ' passaggi' : ''}</div><button class="del" data-del="${c.id}">Togli</button></div>
     <div class="stepper"><button data-pm="${c.id}:-5" aria-label="Meno 5 punti">−</button><output>${c.points}</output><button data-pm="${c.id}:5" aria-label="Più 5 punti">+</button></div></div>`).join('');
 
-  const pairBox = k => S.pair && S.pair.member === k.id ? `<div class="qr">${S.pair.img}<div class="small">Inquadra con la fotocamera del telefono di ${esc(k.display_name)}, oppure apri l'app sul suo telefono e scrivi il codice:</div><div class="code">${S.pair.code}</div><div class="small">Vale 15 minuti, una volta sola.</div></div>` : '';
 
   const kidSections = kids().map(k => `
     <h2 class="sec">${esc(k.display_name)}</h2>
@@ -148,6 +148,8 @@ function parView() {
   return `<div class="pad card">
   <h1 class="h1">Ciao ${esc(first(S.me))}</h1>
   <p class="small" style="margin:8px 0 0">Mamma e babbo hanno gli stessi poteri, ognuno col suo accesso.</p>
+  <div class="edit" style="border:0;margin-top:10px"><div><div class="tname">Entra anche da un altro telefono o computer</div><div class="small">Senza email: mostra un codice e lo scrivi sull'altro dispositivo.</div></div><button class="btn ghost" data-pair="${S.me.id}">Codice</button></div>
+  ${pairBox(S.me)}
   <h2 class="sec">Da approvare ${pend.length ? '(' + pend.length + ')' : ''}</h2><div class="card">${ap}</div>
   <h2 class="sec">Questa settimana</h2><div class="week">${week}</div>
   ${kidSections}
