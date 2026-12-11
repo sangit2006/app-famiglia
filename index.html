@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Famiglia">
+<meta name="theme-color" content="#ff6b3d">
+<title>Famiglia Sangit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3efe9,#121214);--card:light-dark(#ffffff,#1d1d21);--ink:light-dark(#1b1b1f,#f2f1ee);--soft:light-dark(#6b6a70,#a5a4ab);--line:light-dark(#e6e1d9,#2e2e34);--acc:#ff6b3d;--ok:#1f9d6b;--bad:#e5484d}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;min-height:100dvh}
+button,input{font:inherit;color:inherit}
+.app{max-width:440px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 18px 40px}
+.brand{font-family:Fredoka,system-ui,sans-serif;font-weight:700;font-size:28px;letter-spacing:-.01em;display:flex;align-items:center;gap:10px;margin:8px 0 4px}
+.brand .dot{width:34px;height:34px;border-radius:11px;background:var(--acc);display:grid;place-items:center;color:#fff;font-size:20px}
+.tag{display:inline-block;font-size:12px;font-weight:700;color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent);padding:2px 10px;border-radius:99px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:20px;margin-top:18px}
+h1{font-size:24px;line-height:1.15;margin:0 0 6px;letter-spacing:-.02em}
+h2{font-size:17px;margin:0 0 10px}
+p{margin:0 0 12px}
+.soft{color:var(--soft);font-size:14px}
+label{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
+input[type=email]{width:100%;min-height:52px;border-radius:14px;border:1.5px solid var(--line);background:var(--bg);padding:0 14px;font-size:17px}
+input[type=email]:focus{outline:none;border-color:var(--acc)}
+.btn{width:100%;min-height:52px;border:0;border-radius:14px;background:var(--acc);color:#fff;font-weight:800;font-size:17px;margin-top:12px;cursor:pointer}
+.btn[disabled]{opacity:.6}
+.btn.ghost{background:transparent;color:var(--soft);border:1.5px solid var(--line);font-weight:700;font-size:15px;min-height:46px}
+.msg{margin-top:12px;font-size:14px;border-radius:12px;padding:10px 12px}
+.msg.ok{background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.msg.err{background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.people{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.person{border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
+.av{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-family:Fredoka,sans-serif;font-weight:700;font-size:24px;color:#fff}
+.person b{font-size:15px}
+.person .soft{font-size:12px}
+.me{outline:2.5px solid var(--acc);outline-offset:-1px}
+ul.next{margin:0;padding-left:20px}ul.next li{margin-bottom:6px}
+.hide{display:none}
+.foot{text-align:center;margin-top:22px}
+</style>
+</head>
+<body>
+<main class="app">
+  <div class="brand"><span class="dot">★</span>Famiglia Sangit</div>
+  <span class="tag">Versione di prova · Tappa 1</span>
+
+  <section id="loading" class="card"><p class="soft">Un attimo…</p></section>
+
+  <section id="login" class="card hide">
+    <h1>Entra nell'app</h1>
+    <p class="soft">Scrivi la tua email. Ti arriva un link: lo tocchi e sei dentro, senza password.</p>
+    <form id="loginForm">
+      <label for="email">La tua email</label>
+      <input id="email" type="email" autocomplete="email" inputmode="email" required placeholder="nome@gmail.com">
+      <button class="btn" id="sendBtn" type="submit">Mandami il link</button>
+    </form>
+    <div id="loginMsg" class="msg hide" role="status"></div>
+  </section>
+
+  <section id="stranger" class="card hide">
+    <h1>Questa email non è della famiglia</h1>
+    <p class="soft">L'app si apre solo per le persone che babbo e mamma hanno aggiunto.</p>
+    <button class="btn ghost" data-logout>Esci</button>
+  </section>
+
+  <section id="home" class="hide">
+    <div class="card">
+      <h1 id="hello">Ciao!</h1>
+      <p class="soft" id="helloSub"></p>
+    </div>
+    <div class="card">
+      <h2 id="peopleTitle">La famiglia</h2>
+      <div class="people" id="people"></div>
+    </div>
+    <div class="card">
+      <h2>Cosa c'è in questa prova</h2>
+      <p class="soft">Per ora l'app riconosce chi entra e mostra la famiglia. Se mamma e babbo vedono le stesse quattro persone, la base funziona.</p>
+      <h2 style="margin-top:14px">Nella prossima tappa</h2>
+      <ul class="next soft">
+        <li>Mansioni con passaggi, foto e approvazioni</li>
+        <li>Telefoni di Nicole e Valentina collegati</li>
+        <li>Icona sulla schermata del telefono</li>
+      </ul>
+    </div>
+    <div class="foot"><button class="btn ghost" data-logout>Esci</button></div>
+  </section>
+</main>
+
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+const sb = createClient(
+  'https://vrkabueobbmnslxoapmp.supabase.co',
+  'sb_publishable_TpHeVVGxRfnQrgP8ht_CzQ_7uwhjykL'
+);
+
+const $ = id => document.getElementById(id);
+const show = id => ['loading','login','stranger','home'].forEach(s => $(s).classList.toggle('hide', s !== id));
+const AV = { bambolina: '🎀', nicole: 'N' };
+
+function msg(text, kind) {
+  const m = $('loginMsg'); m.textContent = text; m.className = 'msg ' + kind;
+}
+
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const email = $('email').value.trim().toLowerCase();
+  $('sendBtn').disabled = true;
+  const { error } = await sb.auth.signInWithOtp({
+    email,
+    options: { emailRedirectTo: location.origin + location.pathname }
+  });
+  $('sendBtn').disabled = false;
+  if (error) msg('Non sono riuscito a mandare il link. Riprova tra qualche minuto. (' + error.message + ')', 'err');
+  else msg('Fatto! Apri la tua email e tocca il link "Log In". Se non la vedi, guarda nello spam.', 'ok');
+});
+
+document.querySelectorAll('[data-logout]').forEach(b => b.addEventListener('click', async () => {
+  await sb.auth.signOut(); show('login');
+}));
+
+async function render(session) {
+  if (!session) { show('login'); return; }
+  const uid = session.user.id;
+  const { data, error } = await sb.from('members')
+    .select('id, display_name, role, avatar, color, user_id')
+    .order('role', { ascending: false }).order('created_at');
+  if (error) { show('login'); msg('Errore nel leggere i dati: ' + error.message, 'err'); return; }
+  const me = data.find(m => m.user_id === uid);
+  if (!me) { show('stranger'); return; }
+
+  $('hello').textContent = 'Ciao ' + me.display_name.replace(/^(Babbo|Mamma) /, '') + '!';
+  $('helloSub').textContent = me.role === 'parent'
+    ? 'Sei entrato come ' + me.display_name.split(' ')[0].toLowerCase() + '. Hai gli stessi poteri dell\'altro genitore.'
+    : 'Sei dentro con il tuo accesso.';
+  $('people').innerHTML = data.map(m => {
+    const face = AV[m.avatar] || m.display_name.split(' ').pop()[0];
+    const who = m.role === 'parent' ? 'Genitore' : 'Figlia';
+    const status = m.role === 'parent' ? (m.user_id ? 'Ha già fatto l\'accesso' : 'Non è ancora entrato/a') : 'Collegata nella tappa 2';
+    return `<div class="person${m.id === me.id ? ' me' : ''}">
+      <div class="av" style="background:${m.color || '#888'}">${face}</div>
+      <b>${m.display_name}</b><span class="soft">${who}<br>${status}</span></div>`;
+  }).join('');
+  show('home');
+}
+
+sb.auth.onAuthStateChange((_e, session) => render(session));
+const { data: { session } } = await sb.auth.getSession();
+render(session);
+</script>
+</body>
+</html>
