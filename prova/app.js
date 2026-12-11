@@ -68,7 +68,7 @@ function kidView(kid) {
 
 function teenView(kid) {
   const p = S.pts[kid.id] || { points: 0, pending: 0, week_points: 0 };
-  const lvl = Math.floor(p.points / 100) + 1, xp = p.points % 100, C = 2 * Math.PI * 40;
+  const lvl = Math.max(1, Math.floor(p.points / 100) + 1), xp = Math.max(0, p.points % 100), C = 2 * Math.PI * 40;
   const fresh = (c, s) => {
     if (!c.every_days || c.every_days === 1) return '';
     const ago = s.ago ?? c.every_days, r = Math.min(1, ago / (c.every_days * 1.5));
@@ -86,7 +86,7 @@ function teenView(kid) {
     const dbl = S.self[c.id] ? 2 : 1;
     return `<div class="row"><span class="dot ${s.st}">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '…' : ''}</span>
     <button style="text-align:left" data-open="${c.id}" aria-expanded="${o}"><div class="tname">${esc(c.title)}</div>${s.st === 'wait' ? '<div class="small">In attesa di mamma o babbo</div>' : s.st === 'ok' ? '<div class="small">Fatto</div>' : fresh(c, s)}</button>
-    <span class="pts">${c.points ? '+' + (s.last ? s.last.points : c.points * dbl) : '0'}</span>
+    <span class="pts">${c.points ? '+' + (s.last ? s.last.points : c.points * dbl) : c.missed_penalty ? '<span class="small">se salti −' + c.missed_penalty + '</span>' : '0'}</span>
     ${o ? `<div class="open">${steps.map((t, i) => `<label class="step"><input type="checkbox" data-ck="${c.id}:${i}" ${ck[i] ? 'checked' : ''}>${esc(t)}</label>`).join('')}
       ${c.needs_photo ? `<div class="photo">${ph ? `<img src="${ph.url}" alt="Foto della prova">` : ''}<label>${ph ? 'Cambia foto' : 'Aggiungi foto come prova'}<input type="file" accept="image/*" data-ph="${c.id}"></label></div>` : ''}
       ${c.points ? `<label class="tog"><input type="checkbox" data-self="${c.id}" ${S.self[c.id] ? 'checked' : ''}>L'ho fatto senza che me lo chiedessero (punti doppi)</label>` : ''}
@@ -97,7 +97,7 @@ function teenView(kid) {
   <div><h1 class="h1">Ciao ${esc(kid.display_name)}</h1><div class="stat"><span><b>${xp}</b> / 100 per il livello ${lvl + 1}</span><span><b>${p.points}</b> punti in tutto</span></div></div></div>
   <div class="card goal" style="margin-top:18px"><div class="nums"><span class="tname">Questa settimana</span><span class="small nw">riparte lunedì</span></div>
    <div class="nums"><span class="big">${p.week_points} <span class="small">punti</span></span></div>
-   ${p.pending ? `<div class="small">+${p.pending} in attesa di approvazione</div>` : ''}</div>
+   ${p.pending ? `<div class="small">+${p.pending} in attesa di approvazione</div>` : ''}${p.lost ? `<div class="small">−${p.lost} per giorni saltati</div>` : ''}</div>
   <h2 class="sec">Mansioni e compiti</h2><div>${rows || '<p class="empty">Nessuna mansione</p>'}</div>
   <p class="small" style="margin-top:16px">Premi, desideri, serie di giorni e salvadanaio arrivano nelle prossime tappe.</p></div>`;
 }
@@ -122,7 +122,7 @@ function parView() {
     return `<div class="card"><div class="tname">${esc(k.display_name)}</div><div class="big">${p.week_points || 0} ${isLittle(k) ? '★' : 'pt'}</div><div class="small">In tutto: ${p.points || 0}</div><div class="small">Mansioni fatte ora: ${done} di ${cs.length}</div></div>`;
   }).join('');
 
-  const ed = k => S.chores.filter(c => c.member_id === k.id).map(c => `<div class="edit"><div><div class="tname">${esc(c.title)}</div><div class="small">${c.points === 0 ? 'Si fa e basta' : ''}${c.points === 0 ? ' · ' : ''}${c.every_days ? (c.every_days === 1 ? 'ogni giorno' : 'ogni ' + c.every_days + ' giorni') : 'una volta'}${c.needs_photo ? ' · con foto' : ''}${c.steps?.length ? ' · ' + c.steps.length + ' passaggi' : ''}</div><button class="del" data-del="${c.id}">Togli</button></div>
+  const ed = k => S.chores.filter(c => c.member_id === k.id).map(c => `<div class="edit"><div><div class="tname">${esc(c.title)}</div><div class="small">${c.points === 0 ? 'Si fa e basta' : ''}${c.points === 0 ? ' · ' : ''}${c.every_days ? (c.every_days === 1 ? 'ogni giorno' : 'ogni ' + c.every_days + ' giorni') : 'una volta'}${c.needs_photo ? ' · con foto' : ''}${c.missed_penalty ? ' · se saltata −' + c.missed_penalty : ''}${c.steps?.length ? ' · ' + c.steps.length + ' passaggi' : ''}</div><button class="del" data-del="${c.id}">Togli</button></div>
     <div class="stepper"><button data-pm="${c.id}:-5" aria-label="Meno 5 punti">−</button><output>${c.points}</output><button data-pm="${c.id}:5" aria-label="Più 5 punti">+</button></div></div>`).join('');
 
 
@@ -140,7 +140,8 @@ function parView() {
           <label class="lab">Punti</label><input type="number" name="points" min="0" max="500" step="5" value="10">
           <label class="lab">Quando torna</label><select name="every"><option value="1">Ogni giorno</option><option value="2">Ogni 2 giorni</option><option value="3">Ogni 3 giorni</option><option value="7">Ogni settimana</option><option value="14">Ogni 2 settimane</option><option value="">Una volta sola</option></select>
           ${isLittle(k) ? '' : `<label class="lab">Passaggi (uno per riga, facoltativi)</label><textarea name="steps" placeholder="Letto fatto&#10;Scrivania libera"></textarea>
-          <label class="tog"><input type="checkbox" name="photo">Chiedi una foto come prova</label>`}
+          <label class="tog"><input type="checkbox" name="photo">Chiedi una foto come prova</label>
+          <label class="lab">Punti tolti se un giorno non la fa (0 = nessuno)</label><input type="number" name="penalty" min="0" max="100" step="5" value="0">`}
           <button class="btn acc wide" style="margin-top:12px">Aggiungi</button>
         </form></details>
     </div>`).join('');
@@ -274,7 +275,7 @@ document.addEventListener('submit', async e => {
     every_days: fd.get('every') ? +fd.get('every') : null,
     icon: isLittle(k) ? S.newIcon : null,
     steps: (fd.get('steps') || '').split('\n').map(s => s.trim()).filter(Boolean).slice(0, 10),
-    needs_photo: !!fd.get('photo'), sort: 100,
+    needs_photo: !!fd.get('photo'), sort: 100, missed_penalty: Math.max(0, Math.min(100, +fd.get('penalty') || 0)),
   };
   const { error } = await sb.from('chores').insert(row);
   if (error) { toast('Non salvata, riprova'); return; }
