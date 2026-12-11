@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#ff6b3d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Famiglia">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Famiglia Sangit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+</head>
+<body>
+<main class="app">
+  <div class="brand"><span class="logo">★</span>Famiglia<span class="sp"></span><button id="out" class="hide" data-logout>Esci</button></div>
+
+  <section id="loading" class="card"><p class="small">Un attimo…</p></section>
+
+  <section id="login" class="card hide">
+    <h1 class="h1" style="font-size:24px">Entra nell'app</h1>
+    <p class="small" style="margin-top:6px">Mamma e babbo: scrivete la vostra email. Arriva un link, lo toccate e siete dentro, senza password.</p>
+    <form id="loginForm">
+      <label class="lab" for="email">La tua email</label>
+      <input id="email" type="email" autocomplete="email" inputmode="email" required placeholder="nome@gmail.com">
+      <button class="btn acc wide" id="sendBtn" type="submit" style="margin-top:12px">Mandami il link</button>
+    </form>
+    <div id="loginMsg" class="msg hide" role="status"></div>
+    <form id="pairForm" style="margin-top:22px;border-top:1px solid var(--line);padding-top:16px">
+      <div class="tname">Telefono di Nicole o Valentina?</div>
+      <p class="small" style="margin:4px 0 0">Scrivi il codice che vedono mamma o babbo, oppure inquadra il loro codice QR con la fotocamera.</p>
+      <input id="pcode" type="text" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="CODICE" style="margin-top:10px;letter-spacing:.15em;text-transform:uppercase">
+      <button class="btn wide" style="margin-top:10px">Collega questo telefono</button>
+    </form>
+  </section>
+
+  <section id="stranger" class="card hide">
+    <h1 class="h1" style="font-size:24px">Questa email non è della famiglia</h1>
+    <p class="small">L'app si apre solo per le persone aggiunte da mamma e babbo.</p>
+  </section>
+
+  <section id="main" class="hide"></section>
+</main>
+<div id="party" class="party" aria-live="polite"></div>
+<script type="module" src="app.js?v=2"></script>
+</body>
+</html>
