@@ -167,7 +167,8 @@ function teenView(kid) {
   ${registro(kid, S.me.role === 'parent')}
   ${goalCards(kid)}
   ${teenWishes(kid, p)}
-  ${FULL && S.set?.ask_for_teen && S.me.id === kid.id ? `<button class="card spazio-cta" data-v="spazio"><span>💬</span><div><div class="tname">Ask me</div><div class="small">Chiedimi quello che vuoi. Privato: mamma e babbo non leggono nulla</div></div></button>` : ''}</div>`;
+  ${FULL && S.set?.ask_for_teen && S.me.id === kid.id ? `<button class="card spazio-cta" data-v="spazio"><span>💬</span><div><div class="tname">Ask me</div><div class="small">Chiedimi quello che vuoi. Privato: mamma e babbo non leggono nulla</div></div></button>` : ''}
+  ${FULL && S.me.id === kid.id ? `<button class="card spazio-cta ms-cta" data-v="myspace"><span>✨</span><div><div class="tname">My Space</div><div class="small">${msEmpty(msLoad()) ? 'Uno spazio tutto tuo, da riempire quando vuoi' : 'Il tuo angolo personale'}</div></div></button>` : ''}</div>`;
 }
 
 // ---------- desideri ----------
@@ -344,7 +345,53 @@ function setView() {
   </div>`;
 }
 
-// ---------- Il mio spazio (beta) ----------
+// ---------- My Space (beta): bacheca personale di Nicole, solo sul suo telefono ----------
+const msKey = () => 'myspace:' + S.me.id;
+const msLoad = () => { try { return { theme: null, moods: {}, loves: [], dreams: [], notes: [], ...JSON.parse(localStorage.getItem(msKey()) || '{}') }; } catch { return { theme: null, moods: {}, loves: [], dreams: [], notes: [] }; } };
+const msSave = m => { try { localStorage.setItem(msKey(), JSON.stringify(m)); return true; } catch { toast('Spazio pieno sul telefono: togli qualche foto'); return false; } };
+const msEmpty = m => !m.theme && !Object.keys(m.moods).length && !m.loves.length && !m.dreams.length && !m.notes.length;
+const MS_THEMES = { tramonto: 'linear-gradient(135deg,#ff8a5c,#ff4f8b,#a64dff)', oceano: 'linear-gradient(135deg,#00c6ff,#3a7bd5,#6a5af9)', menta: 'linear-gradient(135deg,#43e97b,#38f9d7,#4facfe)', pesca: 'linear-gradient(135deg,#ffd3a5,#fd9d8d,#f78ca0)', notte: 'linear-gradient(135deg,#232526,#414345,#7f53ac)', lavanda: 'linear-gradient(135deg,#c3a6ff,#a18cd1,#fbc2eb)' };
+const MS_MOODS = ['😊', '😌', '🥰', '😴', '😐', '😟', '😢', '😤'];
+const MS_LOVE = { foto: '📷', canzone: '🎵', frase: '💬', persona: '💛', altro: '⭐' };
+const MS_STEPS = [
+  [m => !m.theme, 'Inizia da una cosa piccola: scegli il colore del tuo spazio 🎨'],
+  [m => !m.moods[today()], 'Come ti senti oggi? Basta un tocco su una faccina.'],
+  [m => !m.loves.length, 'Aggiungi una cosa che ami: una canzone, una frase, una foto…'],
+  [m => !m.dreams.length, 'Hai un sogno, grande o piccolo? Puoi scriverlo qui, lo vedi solo tu.'],
+  [m => !m.notes.length, 'Se ti va, scrivi due righe su com\'è andata. Anche una parola basta.'],
+];
+const msDate = d => new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+function myspaceView() {
+  const m = msLoad(), bg = MS_THEMES[m.theme] || MS_THEMES.lavanda;
+  const later = localStorage.getItem(msKey() + ':later') === today();
+  const step = later ? null : MS_STEPS.find(([f]) => f(m));
+  const last7 = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); const k = d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }); return `<span class="ms-day"><b>${m.moods[k] || '·'}</b><i>${d.toLocaleDateString('it-IT', { weekday: 'narrow' })}</i></span>`; }).join('');
+  return `<div class="ms-bg" style="background:${bg}"></div><div class="pad ms">
+  <div class="ms-hero" style="background:${bg}"><div class="ms-blob"></div><div class="ms-blob b2"></div>${['✨','💫','⭐','🌙','💜','✨'].map((e, i) => `<span class="ms-spark" style="--i:${i}">${e}</span>`).join('')}<h1>My Space</h1><p>Tutto tuo. Nessuno lo vede, nemmeno mamma e babbo: resta solo su questo telefono.</p></div>
+  ${msEmpty(m) ? '<div class="card ms-hi">Ciao Nicole ✨ Questo spazio è vuoto e aspetta te. Non devi riempirlo subito: un pezzetto alla volta, quando ti va.</div>' : ''}
+  ${step ? `<div class="card ms-step"><div>${esc(step[1])}</div><button class="del" data-mslater="1">Più tardi</button></div>` : ''}
+  <h2 class="sec">🎨 Il tuo colore</h2><div class="ms-themes">${Object.entries(MS_THEMES).map(([k, g]) => `<button data-mstheme="${k}" aria-pressed="${m.theme === k}" style="background:${g}" aria-label="${k}"></button>`).join('')}</div>
+  <h2 class="sec">Oggi mi sento</h2><div class="card"><div class="ms-moods">${MS_MOODS.map(e => `<button data-msmood="${e}" aria-pressed="${m.moods[today()] === e}">${e}</button>`).join('')}</div><div class="ms-week">${last7}</div></div>
+  <h2 class="sec">💛 Cose che amo</h2>
+  <div class="ms-loves">${m.loves.map(l => `<div class="ms-love">${l.img ? `<img src="${l.img}" alt="">` : `<span class="ms-ico">${MS_LOVE[l.kind] || '⭐'}</span>`}${l.text ? `<div>${esc(l.text)}</div>` : ''}<button class="ms-x" data-msdel="loves:${l.id}" aria-label="Togli">×</button></div>`).join('')}</div>
+  <form data-ms="love" class="card ms-form"><select name="kind">${Object.entries(MS_LOVE).map(([k, e]) => `<option value="${k}">${e} ${k}</option>`).join('')}</select><input name="text" maxlength="200" placeholder="Una canzone, una frase, una persona…"><label class="btn ghost">📷 Foto<input type="file" name="photo" accept="image/*" hidden></label><button class="btn acc">Aggiungi</button></form>
+  <h2 class="sec">🌙 Sogni</h2>
+  <div class="card">${m.dreams.map(r => `<div class="ms-dream${r.done ? ' done' : ''}"><button data-msdream="${r.id}" aria-label="Segna come realizzato">${r.done ? '✨' : '○'}</button><span>${esc(r.text)}</span><button class="ms-x" data-msdel="dreams:${r.id}" aria-label="Togli">×</button></div>`).join('') || '<p class="small" style="margin:0 0 8px">Ancora nessun sogno scritto.</p>'}
+  <form data-ms="dream" class="ms-inline"><input name="text" maxlength="200" placeholder="Un giorno vorrei…"><button class="btn acc">+</button></form></div>
+  <h2 class="sec">📓 Note</h2>
+  <form data-ms="note" class="card ms-form"><textarea name="text" rows="3" maxlength="4000" placeholder="Scrivi quello che vuoi…"></textarea><button class="btn acc">Salva</button></form>
+  ${m.notes.slice().reverse().map(n => `<div class="card ms-note"><div class="small">${msDate(n.d)}</div><div>${esc(n.text).replace(/\n/g, '<br>')}</div><button class="ms-x" data-msdel="notes:${n.id}" aria-label="Togli">×</button></div>`).join('')}
+  <p class="small">Se cambi telefono o cancelli i dati del browser, My Space non si trasferisce.</p>
+  <button class="btn ghost wide" style="margin-top:12px" data-v="${S.me.id}">← Indietro</button></div>`;
+}
+async function msPhoto(file) {
+  const img = await createImageBitmap(file).catch(() => null); if (!img) return null;
+  const k = Math.min(1, 480 / Math.max(img.width, img.height));
+  const cv = document.createElement('canvas'); cv.width = img.width * k; cv.height = img.height * k;
+  cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); return cv.toDataURL('image/jpeg', .72);
+}
+
+// ---------- Ask me (beta) ----------
 const chatKey = () => 'spazio:' + S.me.id;
 const chatLoad = () => { if (!S.chat) { try { S.chat = JSON.parse(localStorage.getItem(chatKey()) || '[]'); } catch { S.chat = []; } } return S.chat; };
 const chatSave = () => localStorage.setItem(chatKey(), JSON.stringify(S.chat.slice(-200)));
@@ -436,10 +483,11 @@ function render() {
   if (S.view === 'par') body = parView();
   else if (S.view === 'set') body = setView();
   else if (S.view === 'spazio') body = spazioView();
+  else if (S.view === 'myspace') body = myspaceView();
   else { const k = viewing() || S.me; body = (parent ? `<p class="peek">Stai vedendo lo schermo di ${esc(k.display_name)}. Se segni qualcosa da qui, vale come già approvato.</p>` : '') + (isLittle(k) ? kidView(k) : teenView(k)); }
   $('#main').innerHTML = bar + body;
   if (S.view === 'spazio') { const c = document.getElementById('chat'); if (c) c.scrollTop = c.scrollHeight; }
-  document.body.style.background = (S.view !== 'par' && S.view !== 'set' && S.view !== 'spazio' && isLittle(viewing() || S.me)) ? '#fff6d6' : '';
+  document.body.style.background = (S.view !== 'par' && S.view !== 'set' && S.view !== 'spazio' && S.view !== 'myspace' && isLittle(viewing() || S.me)) ? '#fff6d6' : '';
   loadPhotos();
 }
 
@@ -558,6 +606,15 @@ document.addEventListener('click', async e => {
   }
   if (d.talkseen) { await sb.from('talk_requests').update({ seen_at: new Date().toISOString(), seen_by: S.me.id }).eq('id', d.talkseen); await refresh(); return; }
   if (d.chip) { const f = document.querySelector('form[data-ask]'); if (f) { f.q.value = d.chip; f.q.focus(); f.q.setSelectionRange(d.chip.length, d.chip.length); } return; }
+  if (d.mstheme || d.msmood || d.msdream || d.msdel || d.mslater) {
+    const m = msLoad();
+    if (d.mslater) localStorage.setItem(msKey() + ':later', today());
+    if (d.mstheme) { if (!m.theme) party('🎨 Il tuo colore!'); m.theme = d.mstheme; }
+    if (d.msmood) { if (m.moods[today()] === d.msmood) delete m.moods[today()]; else m.moods[today()] = d.msmood; }
+    if (d.msdream) { const r = m.dreams.find(x => x.id === d.msdream); if (r) { r.done = !r.done; if (r.done) party('✨ Sogno realizzato!'); } }
+    if (d.msdel) { if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Togli?'; return; } const [k, id] = d.msdel.split(':'); m[k] = m[k].filter(x => x.id !== id); }
+    msSave(m); render(); return;
+  }
   if (d.chatclear) { if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Tocca ancora per cancellare'; return; } S.chat = []; S.chatRisk = false; chatSave(); render(); return; }
   if (d.share) {
     const m = chatLoad()[+d.share]; if (!m || m.shared) return;
@@ -600,6 +657,14 @@ function choreRow(k, fd) {
 }
 document.addEventListener('submit', async e => {
   const f = e.target, d = f.dataset, fd = new FormData(f); e.preventDefault();
+  if (d.ms) {
+    const m = msLoad(), id = crypto.randomUUID().slice(0, 8), text = (fd.get('text') || '').trim();
+    if (d.ms === 'love') { const file = fd.get('photo'); const img = file && file.size ? await msPhoto(file) : null; if (!text && !img) return; m.loves.push({ id, kind: fd.get('kind'), text, img }); }
+    else if (!text) return;
+    else if (d.ms === 'dream') m.dreams.push({ id, text, done: false });
+    else if (d.ms === 'note') m.notes.push({ id, text, d: new Date().toISOString() });
+    if (msSave(m)) { if (d.ms === 'note') toast('Salvato, solo per te'); else party(d.ms === 'love' ? '💛' : '🌙'); } render(); return;
+  }
   const btn = f.querySelector('button:not([type=button])'); if (btn) btn.disabled = true;
   let error = null, ok = '';
   if (d.add) {

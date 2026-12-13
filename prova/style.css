@@ -221,3 +221,38 @@ textarea{padding:10px 12px;min-height:80px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .chip2{padding:6px 12px;border-radius:99px;font-size:13px;font-weight:700;border:1.5px solid color-mix(in srgb,var(--g2) 45%,var(--line));color:var(--ink);background:color-mix(in srgb,var(--g2) 6%,var(--card))}
 .chip2:active{transform:scale(.96)}
+/* My Space */
+.ms-cta span{animation:breathe 4s ease-in-out infinite}
+.ms-hero{position:relative;overflow:hidden;border-radius:24px;padding:26px 20px;color:#fff;background-size:200% 200%!important;animation:flow 12s ease infinite;box-shadow:0 10px 30px rgba(120,60,200,.25)}
+.ms-hero h1{margin:0;font-size:32px;letter-spacing:-.5px}.ms-hero p{margin:6px 0 0;opacity:.92;font-size:14px}
+.ms-blob{position:absolute;width:160px;height:160px;border-radius:50%;background:rgba(255,255,255,.18);right:-40px;top:-50px;animation:float 7s ease-in-out infinite}
+.ms-hi{margin-top:12px;animation:up .5s ease both}
+.ms-step{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:12px;border:2px dashed #c3a6ff;animation:breathe 5s ease-in-out infinite}
+.ms-themes{display:flex;gap:10px;flex-wrap:wrap}
+.ms-themes button{width:46px;height:46px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.15);cursor:pointer}
+.ms-themes button[aria-pressed=true]{outline:3px solid #6a5af9;animation:pop2 .4s}
+.ms-moods{display:flex;gap:6px;flex-wrap:wrap;justify-content:space-between}
+.ms-moods button{font-size:28px;background:none;border:0;border-radius:14px;padding:4px 6px;cursor:pointer;transition:transform .15s}
+.ms-moods button[aria-pressed=true]{background:#f1eaff;transform:scale(1.2)}
+.ms-week{display:flex;justify-content:space-between;margin-top:10px}
+.ms-day{display:flex;flex-direction:column;align-items:center;font-size:18px}.ms-day i{font-size:11px;font-style:normal;opacity:.6}
+.ms-loves{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-bottom:10px}
+.ms-love{position:relative;background:#fff;border-radius:18px;padding:12px;box-shadow:0 2px 10px rgba(0,0,0,.06);font-size:14px;animation:up .4s ease both}
+.ms-love img{width:100%;border-radius:12px;display:block;margin-bottom:6px}.ms-ico{font-size:28px;display:block;margin-bottom:4px}
+.ms-x{position:absolute;top:6px;right:8px;background:none;border:0;color:#999;font-size:16px;cursor:pointer}
+.ms-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ms-form input,.ms-form textarea{flex:1 1 180px}.ms-form textarea{flex-basis:100%}
+.ms-dream{position:relative;display:flex;gap:10px;align-items:center;padding:6px 26px 6px 0}.ms-dream button:first-child{background:none;border:0;font-size:20px;cursor:pointer}
+.ms-dream.done span{opacity:.6}
+.ms-inline{display:flex;gap:8px;margin-top:6px}.ms-inline input{flex:1}
+.ms-note{position:relative;margin-top:10px}
+@media (prefers-reduced-motion:reduce){.ms-hero,.ms-blob,.ms-step,.ms-cta span{animation:none}}
+.ms-bg{position:fixed;inset:0;z-index:-1;opacity:.16;background-size:200% 200%!important;animation:flow 18s ease infinite}
+.ms .sec{background:linear-gradient(90deg,#7f53ac,#ff4f8b,#ff8a5c);-webkit-background-clip:text;background-clip:text;color:transparent;font-size:20px}
+.ms .card{background:rgba(255,255,255,.82);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:20px}
+.ms-hero h1{font-size:40px;background:linear-gradient(90deg,#fff,#ffe6f7,#fff);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 3s linear infinite}
+.ms-blob.b2{width:110px;height:110px;left:-30px;bottom:-40px;top:auto;right:auto;animation-duration:9s;animation-direction:reverse}
+.ms-spark{position:absolute;font-size:16px;left:calc(12% + var(--i)*15%);bottom:-20px;opacity:0;animation:spark 6s linear infinite;animation-delay:calc(var(--i)*-1s)}
+@keyframes spark{0%{transform:translateY(0) scale(.6);opacity:0}15%{opacity:1}100%{transform:translateY(-170px) scale(1.2) rotate(30deg);opacity:0}}
+.ms-love:hover,.ms-love:active{transform:translateY(-3px) rotate(-1deg);transition:transform .2s}
+.ms-moods button:active{transform:scale(1.35)}
+@media (prefers-reduced-motion:reduce){.ms-bg,.ms-spark,.ms-hero h1{animation:none}.ms-spark{display:none}}
