@@ -21,7 +21,9 @@ function party(txt) {
 }
 
 // ---------- stato ----------
-const S = { phone: [], argo: [], argoRun: null, me: null, members: [], chores: [], comps: [], pts: {}, view: null, open: null, checks: {}, self: {}, photos: {}, photoUrls: {}, pair: null, newIcon: 'bed', busy: false };
+const S = { phone: [], argo: [], argoRun: null, me: null, members: [], chores: [], comps: [], pts: {}, view: null, open: null, checks: {}, self: {}, photos: {}, photoUrls: {}, pair: null, newIcon: 'bed', busy: false, set: null, wishes: [], goals: [], savings: [], edit: null, goalKind: 'short' };
+const SET = () => S.set || { phone_points: 10, phone_homework_points: 20, argo_homework_points: 10, spontaneous_multiplier: 2 };
+const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
 const kids = () => S.members.filter(m => m.role === 'child');
 const viewing = () => S.members.find(m => m.id === S.view);
 
@@ -36,7 +38,7 @@ function chState(c) {
 
 async function load() {
   const since = new Date(Date.now() - 62 * 864e5).toISOString().slice(0, 10);
-  const [m, c, k, p, a, ar, ph] = await Promise.all([
+  const [m, c, k, p, a, ar, ph, st, w, g, sv] = await Promise.all([
     sb.from('members').select('*').order('role', { ascending: false }).order('created_at'),
     sb.from('chores').select('*').eq('active', true).order('sort').order('created_at'),
     sb.from('completions').select('*').gte('done_on', since).order('done_at', { ascending: false }),
@@ -44,12 +46,17 @@ async function load() {
     sb.from('argo_items').select('id,member_id,kind,day,due_on,subject,title,body,value,teacher,data').gte('day', new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10)).order('day', { ascending: false }).limit(800),
     sb.from('argo_runs').select('started_at,ok,message').order('started_at', { ascending: false }).limit(1),
     sb.from('phone_time').select('*').gte('day', new Date(Date.now() - 15 * 864e5).toISOString().slice(0, 10)).order('day', { ascending: false }),
+    sb.from('family_settings').select('*').maybeSingle(),
+    sb.from('wishes').select('*').order('created_at', { ascending: false }),
+    sb.from('goals').select('*').eq('active', true).order('created_at'),
+    sb.from('savings').select('*').order('created_at', { ascending: false }),
   ]);
   const err = m.error || c.error || k.error || p.error;
   if (err) throw err;
   S.members = m.data; S.chores = c.data; S.comps = k.data;
   S.pts = Object.fromEntries(p.data.map(r => [r.member_id, r]));
   S.phone = ph.data || []; S.argo = a.data || []; S.argoRun = ar.data?.[0] || null;
+  S.set = st.data || null; S.wishes = w.data || []; S.goals = g.data || []; S.savings = sv.data || [];
 }
 
 // ---------- schermate ----------
@@ -67,7 +74,7 @@ function phoneLine(kid) {
   return `<div class="card goal" style="margin-top:12px"><div class="nums"><span class="tname">📱 Telefono oggi</span><span class="small nw">da Qustodio</span></div>
    <div class="nums"><span class="big">${hm(t?.counted_minutes)}<span class="small">${lim}</span></span></div>
    ${t?.quota ? `<div class="meter"><i style="width:${pct}%;background:${pct >= 100 ? 'var(--bad)' : pct > 80 ? 'var(--warn)' : 'var(--ok)'}"></i></div>` : ''}
-   <div class="small">Sotto il limite: +10 punti, +20 se fai anche i compiti. Si contano a mezzanotte.</div>
+   <div class="small">Sotto il limite: +${SET().phone_points} punti, +${SET().phone_homework_points} se fai anche i compiti. Si contano a mezzanotte.</div>
    ${y ? `<div class="small">${dIt(y.day)}: ${hm(y.counted_minutes)}${y.quota != null ? ' su ' + hm(y.quota) : ''}${won ? ` · <b style="color:var(--ok)">+${won.points}</b>` : y.quota != null && y.counted_minutes > y.quota ? ' · sopra il limite' : ''}</div>` : ''}</div>`;
 }
 function registro(kid, parent) {
@@ -110,7 +117,9 @@ function kidView(kid) {
   <div class="jarbox">${jar(Math.max(0, Math.min(p.points, goal)), Math.min(p.pending, Math.max(0, goal - Math.max(0, p.points))), goal)}
    <div class="prize">${CONE}<div class="miss">${miss ? '−' + miss + ' ★' : 'Tuo!'}</div><div class="lab">${esc(kid.jar_prize || 'Il premio')}</div>${miss ? '' : '<div class="lab">Dillo a mamma e babbo!</div>'}</div></div>
   ${p.pending ? '<p class="full">Le stelline tratteggiate aspettano mamma o babbo</p>' : ''}
-  <div class="tiles">${tiles || '<p>Nessuna mansione per oggi</p>'}</div></div>`;
+  <div class="tiles">${tiles || '<p>Nessuna mansione per oggi</p>'}</div>
+  ${kidWishes(kid, p)}
+  ${S.goals.some(g => g.member_id === kid.id) ? `<div class="pad">${goalCards(kid)}</div>` : ''}</div>`;
 }
 
 function teenView(kid) {
@@ -130,13 +139,13 @@ function teenView(kid) {
     const all = ck.filter(Boolean).length === steps.length;
     const needPhoto = c.needs_photo && S.me.role !== 'parent';
     const ph = S.photos[c.id], can = all && (!needPhoto || ph);
-    const dbl = S.self[c.id] ? 2 : 1;
+    const dbl = S.self[c.id] ? SET().spontaneous_multiplier : 1;
     return `<div class="row"><span class="dot ${s.st}">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '…' : ''}</span>
     <button style="text-align:left" data-open="${c.id}" aria-expanded="${o}"><div class="tname">${esc(c.title)}</div>${c.due_on && s.st === 'todo' ? `<div class="small">per ${dIt(c.due_on)}</div>` : ''}${s.st === 'wait' ? '<div class="small">In attesa di mamma o babbo</div>' : s.st === 'ok' ? '<div class="small">Fatto</div>' : fresh(c, s)}</button>
     <span class="pts">${c.points ? '+' + (s.last ? s.last.points : c.points * dbl) : c.missed_penalty ? '<span class="small">se salti −' + c.missed_penalty + '</span>' : '0'}</span>
     ${o ? `<div class="open">${steps.map((t, i) => `<label class="step"><input type="checkbox" data-ck="${c.id}:${i}" ${ck[i] ? 'checked' : ''}>${esc(t)}</label>`).join('')}
       ${c.needs_photo ? `<div class="photo">${ph ? `<img src="${ph.url}" alt="Foto della prova">` : ''}<label>${ph ? 'Cambia foto' : 'Aggiungi foto come prova'}<input type="file" accept="image/*" data-ph="${c.id}"></label></div>` : ''}
-      ${c.points ? `<label class="tog"><input type="checkbox" data-self="${c.id}" ${S.self[c.id] ? 'checked' : ''}>L'ho fatto senza che me lo chiedessero (punti doppi)</label>` : ''}
+      ${c.points ? `<label class="tog"><input type="checkbox" data-self="${c.id}" ${S.self[c.id] ? 'checked' : ''}>L'ho fatto senza che me lo chiedessero (punti ×${SET().spontaneous_multiplier})</label>` : ''}
       <button class="btn acc" data-done="${c.id}" ${can && !S.busy ? '' : 'disabled'}>Segna come fatto</button></div>` : ''}</div>`;
   }).join('');
   return `<div class="pad teen card">
@@ -148,7 +157,146 @@ function teenView(kid) {
   ${phoneLine(kid)}
   <h2 class="sec">Mansioni e compiti</h2><div>${rows || '<p class="empty">Nessuna mansione</p>'}</div>
   ${registro(kid, S.me.role === 'parent')}
-  <p class="small" style="margin-top:16px">Premi, desideri, serie di giorni e salvadanaio arrivano nelle prossime tappe.</p></div>`;
+  ${goalCards(kid)}
+  ${teenWishes(kid, p)}</div>`;
+}
+
+// ---------- desideri ----------
+const WST = { new: 'Aspetta il prezzo di mamma e babbo', xmas: '🎄 A Natale', no: 'Per ora no', claimed: 'Chiesto! Ora tocca a mamma e babbo', given: 'Ricevuto 🎉' };
+const price = w => [w.price_points ? w.price_points + ' punti' : '', w.price_euro ? eur(w.price_euro) : ''].filter(Boolean).join(' + ') || 'gratis';
+const wishImg = w => w.photo_path ? (S.photoUrls[w.photo_path] ? `<img src="${S.photoUrls[w.photo_path]}" alt="${esc(w.title)}">` : '<span class="wph">🖼️</span>') : '<span class="wph">🎁</span>';
+function kidWishes(kid, p) {
+  const ws = S.wishes.filter(w => w.member_id === kid.id && w.status !== 'no' && !(w.status === 'given' && days(w.decided_at?.slice(0, 10) || today(), today()) > 7));
+  const card = w => {
+    const miss = Math.max(0, (w.price_points || 0) - Math.max(0, p.points));
+    const lab = w.status === 'priced' ? (miss ? `<span class="wb">−${miss} ★</span>` : `<button class="btn acc" data-wclaim="${w.id}">Lo voglio!</button>`)
+      : w.status === 'new' ? '<span class="wb">…</span>' : w.status === 'xmas' ? '<span class="wb">🎄</span>' : w.status === 'claimed' ? '<span class="wb">🎁 Arriva!</span>' : '<span class="wb">🎉</span>';
+    return `<div class="wcard ${w.status}">${wishImg(w)}${lab}</div>`;
+  };
+  return `<div class="wishes"><h2 class="khead">I miei desideri</h2><div class="wgrid">${ws.map(card).join('')}
+    <label class="wcard wadd"><span>📷</span><b>Foto</b><input type="file" accept="image/*" data-wph="${kid.id}" hidden></label>
+    <button class="wcard wadd" data-draw="${kid.id}"><span>🖍️</span><b>Disegna</b></button></div></div>`;
+}
+function teenWishes(kid, p) {
+  const ws = S.wishes.filter(w => w.member_id === kid.id && !(w.status === 'given' && days(w.decided_at?.slice(0, 10) || today(), today()) > 30));
+  const row = w => {
+    const pp = Math.max(0, p.points), need = w.price_points || 0, miss = Math.max(0, need - pp);
+    const st = w.status === 'priced' ? `${price(w)} · ${miss ? 'ti mancano ' + miss + ' punti' : 'ce l\'hai!'}` : WST[w.status];
+    return `<div class="edit"><div><div class="tname">${esc(w.title)}</div>${w.link ? `<a class="small" href="${esc(w.link)}" target="_blank" rel="noopener">apri il link</a>` : ''}
+      <div class="small">${st}</div>${w.status === 'priced' && need ? `<div class="meter" style="margin-top:6px"><i style="width:${Math.min(100, pp / need * 100)}%"></i></div>` : ''}</div>
+      ${w.status === 'priced' && !miss ? `<button class="btn acc" data-wclaim="${w.id}">Lo voglio</button>` : w.status === 'new' ? `<button class="del" data-wdel="${w.id}">Togli</button>` : '<span></span>'}</div>`;
+  };
+  return `<h2 class="sec">I miei desideri</h2><div class="card">${ws.map(row).join('') || '<p class="empty">Scrivi qui le cose che vorresti. Mamma e babbo decidono quanti punti servono.</p>'}
+    <form data-wish="${kid.id}" style="margin-top:10px"><label class="lab">Cosa vorresti</label><input type="text" name="title" required maxlength="80" placeholder="Es. Concerto, felpa, cena fuori">
+    <label class="lab">Link (facoltativo)</label><input type="url" name="link" maxlength="400" placeholder="https://…">
+    <button class="btn acc wide" style="margin-top:10px">Aggiungi desiderio</button></form></div>`;
+}
+function parWishes() {
+  const who = id => S.members.find(m => m.id === id);
+  const head = w => `<span class="av" style="background:${who(w.member_id)?.color || '#888'}">${esc(who(w.member_id)?.display_name[0])}</span>`;
+  const info = w => `<div class="tname">${esc(w.title)}</div><div class="small">${esc(who(w.member_id)?.display_name)}${w.link ? ` · <a href="${esc(w.link)}" target="_blank" rel="noopener">link</a>` : ''}</div>${w.photo_path ? (S.photoUrls[w.photo_path] ? `<a href="${S.photoUrls[w.photo_path]}" target="_blank" rel="noopener"><img src="${S.photoUrls[w.photo_path]}" alt="Foto del desiderio"></a>` : '<div class="small">Foto in caricamento…</div>') : ''}`;
+  const nw = S.wishes.filter(w => w.status === 'new'), cl = S.wishes.filter(w => w.status === 'claimed');
+  const rest = S.wishes.filter(w => ['priced', 'xmas', 'no'].includes(w.status));
+  const a = nw.map(w => `<div class="appr">${head(w)}<div>${info(w)}</div>
+    <form class="acts" data-price="${w.id}"><input type="number" name="pts" min="0" max="100000" step="10" placeholder="punti" aria-label="Punti" style="width:90px"><input type="number" name="eur" min="0" max="100000" step="1" placeholder="€" aria-label="Euro" style="width:70px">
+    <button class="btn acc">Prezzo</button><button type="button" class="btn ghost" data-wx="${w.id}">A Natale</button><button type="button" class="btn ghost" data-wnot="${w.id}">No</button></form></div>`).join('');
+  const b = cl.map(w => `<div class="appr">${head(w)}<div>${info(w)}<div class="small">Prezzo: ${price(w)}</div></div><div class="acts"><button class="btn acc" data-wgive="${w.id}">Consegnato</button></div></div>`).join('');
+  const r = rest.map(w => `<div class="edit"><div><div class="tname">${esc(w.title)}</div><div class="small">${esc(who(w.member_id)?.display_name)} · ${w.status === 'priced' ? price(w) : WST[w.status]}</div></div><button class="del" style="color:var(--acc)" data-wre="${w.id}">Rivedi</button></div>`).join('');
+  return `<h2 class="sec">Desideri da decidere ${nw.length ? '(' + nw.length + ')' : ''}</h2><div class="card">${a || '<p class="empty">Nessun desiderio nuovo.</p>'}</div>
+  ${cl.length ? `<h2 class="sec">Da consegnare (${cl.length})</h2><div class="card">${b}<p class="small">I punti sono già stati tolti quando l'ha chiesto.</p></div>` : ''}
+  ${rest.length ? `<details class="card" style="margin-top:10px"><summary class="tname" style="cursor:pointer">Tutti gli altri desideri (${rest.length})</summary>${r}</details>` : ''}`;
+}
+
+// ---------- obiettivi ----------
+function weekLeft() { const d = new Date(today() + 'T12:00').getDay(); return d === 0 ? 0 : 7 - d; }
+function goalCards(kid) {
+  const p = S.pts[kid.id] || { week_points: 0 }, own = S.me.id === kid.id;
+  return S.goals.filter(g => g.member_id === kid.id).map(g => {
+    if (g.kind === 'short') {
+      const t = g.target_points || 1, have = p.week_points || 0, pct = Math.min(100, have / t * 100), left = weekLeft();
+      return `<div class="card goal" style="margin-top:12px"><div class="nums"><span class="tname">🎯 ${esc(g.title)}</span><span class="small nw">riparte lunedì</span></div>
+        <div class="nums"><span class="big">${have} <span class="small">di ${t} punti</span></span></div>
+        <div class="meter"><i style="width:${pct}%;background:${pct >= 100 ? 'var(--ok)' : 'var(--acc)'}"></i></div>
+        <div class="small">${have >= t ? 'Ce l\'hai fatta! 🎉' : `Mancano ${t - have} punti${left ? `, hai ancora ${left === 1 ? 'domani' : left + ' giorni'}` : ', ultimo giorno'}.`}</div>
+        ${g.miss_rule ? `<div class="small">Se non arrivi: ${esc(g.miss_rule)}</div>` : ''}</div>`;
+    }
+    const sv = S.savings.filter(x => x.goal_id === g.id), tot = sv.reduce((a, x) => a + +x.amount, 0);
+    const mine = sv.filter(x => x.source === 'figlia').reduce((a, x) => a + +x.amount, 0);
+    const T = +g.target_euro || 1, pct = Math.min(100, tot / T * 100);
+    const firstDay = sv.length ? sv[sv.length - 1].created_at.slice(0, 10) : null, span = firstDay ? days(firstDay, today()) : 0;
+    let est = 'La stima arriva dopo qualche settimana di risparmi.';
+    if (tot >= T) est = 'Obiettivo raggiunto! 🎉';
+    else if (span >= 14 && tot > 0) { const m = Math.ceil((T - tot) / (tot / (span / 30.4))); est = `A questo ritmo ci arrivi tra ${m} ${m === 1 ? 'mese' : 'mesi'}.`; }
+    if (own && !S.me._peek) { const reached = [25, 50, 75, 100].filter(x => pct >= x).pop(); const key = 'tappa-' + g.id; if (reached && +(localStorage.getItem(key) || 0) < reached) { localStorage.setItem(key, reached); setTimeout(() => party(reached === 100 ? 'Ce l\'hai fatta!' : reached + '%!'), 400); } }
+    return `<div class="card goal" style="margin-top:12px"><div class="nums"><span class="tname">🐷 ${esc(g.title)}</span><span class="small nw">non si azzera</span></div>
+      <div class="nums"><span class="big">${eur(tot)} <span class="small">di ${eur(T)}</span></span></div>
+      <div class="meter ticks"><i style="width:${pct}%"></i><b style="left:25%"></b><b style="left:50%"></b><b style="left:75%"></b></div>
+      <div class="small">Tappe: ${[25, 50, 75].map(x => (pct >= x ? '✅ ' : '') + x + '%').join(' · ')}</div>
+      <div class="small">${est}</div>
+      <div class="small">Da te: ${eur(mine)} · Da mamma e babbo: ${eur(tot - mine)}${+g.parent_euro_per_10 ? ` · ogni 10 € tuoi, ${eur(g.parent_euro_per_10)} nostri` : ''}${g.min_save_pct ? ` · minimo da mettere da parte: ${g.min_save_pct}%` : ''}</div></div>`;
+  }).join('');
+}
+
+// ---------- impostazioni ----------
+const EVERY = [[1, 'Ogni giorno'], [2, 'Ogni 2 giorni'], [3, 'Ogni 3 giorni'], [7, 'Ogni settimana'], [14, 'Ogni 2 settimane'], ['', 'Una volta sola']];
+function choreForm(k, c) {
+  const v = c || { title: '', points: 10, every_days: 1, steps: [], needs_photo: false, missed_penalty: 0 };
+  const ev = v.every_days ?? '', opts = EVERY.some(o => o[0] === ev) ? EVERY : [...EVERY, [ev, 'Ogni ' + ev + ' giorni']];
+  return `<form ${c ? `data-chore="${c.id}"` : `data-add="${k.id}"`}>
+    <label class="lab">Nome</label><input type="text" name="title" required maxlength="80" value="${esc(v.title)}" placeholder="Es. Stendere i panni">
+    ${isLittle(k) ? `<label class="lab">Disegno</label><div class="icons">${Object.keys(ICON).map(i => `<button type="button" data-icon="${i}" aria-pressed="${S.newIcon === i}">${ICON[i]}</button>`).join('')}</div>` : ''}
+    <label class="lab">Punti</label><input type="number" name="points" min="0" max="500" step="5" value="${v.points}">
+    <label class="lab">Quando torna</label><select name="every">${opts.map(([val, t]) => `<option value="${val}" ${val === ev ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    ${isLittle(k) ? '' : `<label class="lab">Passaggi (uno per riga, facoltativi)</label><textarea name="steps" placeholder="Letto fatto&#10;Scrivania libera">${esc((v.steps || []).join('\n'))}</textarea>
+    <label class="tog"><input type="checkbox" name="photo" ${v.needs_photo ? 'checked' : ''}>Chiedi una foto come prova</label>`}
+    <label class="lab">Punti tolti se un giorno non la fa (0 = nessuno)</label><input type="number" name="penalty" min="0" max="100" step="5" value="${v.missed_penalty || 0}">
+    <button class="btn acc wide" style="margin-top:12px">${c ? 'Salva le modifiche' : 'Aggiungi'}</button>
+    ${c ? `<button type="button" class="btn ghost wide" style="margin-top:8px" data-edit="">Chiudi senza salvare</button><button type="button" class="del" style="margin-top:8px" data-del="${c.id}">Togli questa mansione</button>` : ''}</form>`;
+}
+function goalForm(k, g) {
+  const kind = g ? g.kind : S.goalKind, short = kind === 'short';
+  return `<form ${g ? `data-goalf="${g.id}"` : `data-goaladd="${k.id}"`}>
+    ${g ? '' : `<label class="lab">Tipo</label><select data-gkind="1"><option value="short" ${short ? 'selected' : ''}>Obiettivo della settimana (riparte ogni lunedì)</option><option value="long" ${short ? '' : 'selected'}>Salvadanaio per un sogno grande (non si azzera)</option></select>`}
+    <label class="lab">Nome</label><input type="text" name="title" required maxlength="60" value="${esc(g?.title || '')}" placeholder="${short ? 'Uscita del sabato sera' : 'La macchina'}">
+    ${short ? `<label class="lab">Punti da fare nella settimana</label><input type="number" name="target_points" min="10" max="5000" step="10" required value="${g?.target_points || 150}">
+    <label class="lab">Se non ci arriva in tempo</label><input type="text" name="miss_rule" maxlength="120" value="${esc(g?.miss_rule || '')}" placeholder="L'uscita salta o si accorcia">`
+    : `<label class="lab">Quanto serve (euro)</label><input type="number" name="target_euro" min="1" max="1000000" step="1" required value="${g?.target_euro || ''}">
+    <label class="lab">Ogni 10 € suoi, mamma e babbo aggiungono (euro)</label><input type="number" name="parent_euro_per_10" min="0" max="100" step="0.5" value="${g?.parent_euro_per_10 ?? 5}">
+    <label class="lab">Parte minima della paghetta da mettere qui (%)</label><input type="number" name="min_save_pct" min="0" max="100" step="5" value="${g?.min_save_pct ?? 20}">`}
+    <button class="btn acc wide" style="margin-top:12px">${g ? 'Salva' : 'Crea obiettivo'}</button>
+    ${g ? `<button type="button" class="del" style="margin-top:8px" data-gdel="${g.id}">Togli questo obiettivo</button>` : ''}</form>`;
+}
+function saveBox(g) {
+  const sv = S.savings.filter(x => x.goal_id === g.id).slice(0, 5);
+  return `<form data-save="${g.id}" style="margin-top:10px"><label class="lab">Aggiungi al salvadanaio</label>
+    <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><input type="number" name="amount" min="0.5" max="100000" step="0.5" required placeholder="€" aria-label="Euro" style="width:90px">
+    <select name="source" aria-label="Da chi"><option value="figlia">Li mette lei</option><option value="genitori">Li mettiamo noi</option></select><button class="btn acc">Aggiungi</button></div>
+    ${+g.parent_euro_per_10 ? `<div class="small">Se li mette lei, il contributo vostro (${eur(g.parent_euro_per_10)} ogni 10 €) si aggiunge da solo.</div>` : ''}</form>
+    ${sv.map(x => `<div class="small">${new Date(x.created_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })} · ${eur(x.amount)} · ${x.source === 'figlia' ? 'da lei' : 'da mamma e babbo'}${x.note ? ' · ' + esc(x.note) : ''}</div>`).join('')}`;
+}
+function setView() {
+  const s = SET();
+  const chores = k => S.chores.filter(c => c.member_id === k.id && !c.auto && !c.source_key).map(c => S.edit === c.id
+    ? `<div class="card" style="margin:8px 0">${choreForm(k, c)}</div>`
+    : `<button class="edit" style="width:100%;text-align:left" data-edit="${c.id}"><div><div class="tname">${esc(c.title)}</div><div class="small">${c.points} punti · ${c.every_days ? (c.every_days === 1 ? 'ogni giorno' : 'ogni ' + c.every_days + ' giorni') : 'una volta'}${c.needs_photo ? ' · con foto' : ''}${c.missed_penalty ? ' · se saltata −' + c.missed_penalty : ''}${c.steps?.length ? ' · ' + c.steps.length + ' passaggi' : ''}</div></div><span class="small" style="color:var(--acc)">Modifica</span></button>`).join('');
+  const goals = k => S.goals.filter(g => g.member_id === k.id).map(g => `<details class="card" style="margin:8px 0" ${S.edit === g.id ? 'open' : ''}><summary class="tname" style="cursor:pointer">${g.kind === 'short' ? '🎯' : '🐷'} ${esc(g.title)} <span class="small">${g.kind === 'short' ? g.target_points + ' punti a settimana' : 'obiettivo ' + eur(g.target_euro)}</span></summary>${goalForm(k, g)}${g.kind === 'long' ? saveBox(g) : ''}</details>`).join('');
+  return `<div class="pad card">
+  <h1 class="h1">⚙️ Impostazioni</h1><p class="small" style="margin:8px 0 0">Valgono per tutta la famiglia. Mamma e babbo possono cambiarle entrambi.</p>
+  <h2 class="sec">Regole dei punti</h2>
+  <form class="card" data-rules="1">
+    <label class="lab">Giorno sotto il limite del telefono</label><input type="number" name="phone_points" min="0" max="200" step="5" value="${s.phone_points}">
+    <label class="lab">Sotto il limite e compiti fatti</label><input type="number" name="phone_homework_points" min="0" max="200" step="5" value="${s.phone_homework_points}">
+    <label class="lab">Ogni compito preso dal registro Argo</label><input type="number" name="argo_homework_points" min="0" max="200" step="5" value="${s.argo_homework_points}">
+    <label class="lab">Mansione fatta senza che nessuno la chieda: punti per</label><select name="spontaneous_multiplier">${[1, 2, 3].map(n => `<option value="${n}" ${n === s.spontaneous_multiplier ? 'selected' : ''}>×${n}${n === 1 ? ' (nessun bonus)' : ''}</option>`).join('')}</select>
+    <button class="btn acc wide" style="margin-top:12px">Salva le regole</button>
+    <p class="small">I nuovi punti valgono da ora in poi; quelli già guadagnati restano.</p></form>
+  ${kids().map(k => `<h2 class="sec">${esc(k.display_name)}</h2>
+    <h3 class="tname" style="margin:4px 0">Mansioni</h3><div class="card">${chores(k) || '<p class="empty">Nessuna mansione</p>'}
+      <details style="margin-top:10px"><summary class="tname" style="cursor:pointer">+ Nuova mansione</summary>${choreForm(k)}</details>
+      <p class="small">I compiti dal registro e il telefono non sono qui: prendono i punti dalle Regole.</p></div>
+    <h3 class="tname" style="margin:14px 0 4px">Obiettivi</h3>${goals(k)}
+    <details class="card" ${S.goalOpenFor === k.id ? 'open' : ''}><summary class="tname" style="cursor:pointer">+ Nuovo obiettivo</summary>${goalForm(k)}</details>`).join('')}
+  </div>`;
 }
 
 function parView() {
@@ -168,10 +316,10 @@ function parView() {
   const week = kids().map(k => {
     const p = S.pts[k.id] || {}, cs = S.chores.filter(c => c.member_id === k.id && c.points > 0 && !c.auto);
     const done = cs.filter(c => chState(c).st !== 'todo').length;
-    return `<div class="card"><div class="tname">${esc(k.display_name)}</div><div class="big">${p.week_points || 0} ${isLittle(k) ? '★' : 'pt'}</div><div class="small">In tutto: ${p.points || 0}</div><div class="small">Mansioni fatte ora: ${done} di ${cs.length}</div>${(() => { const t = S.phone.find(x => x.member_id === k.id && x.day === today()); return t ? `<div class="small">Telefono oggi: ${hm(t.counted_minutes)}${t.quota != null ? ' su ' + hm(t.quota) : ''}</div>` : ''; })()}</div>`;
+    return `<div class="card"><div class="tname">${esc(k.display_name)}</div><div class="big">${p.week_points || 0} ${isLittle(k) ? '★' : 'pt'}</div><div class="small">In tutto: ${p.points || 0}</div><div class="small">Mansioni fatte ora: ${done} di ${cs.length}</div>${(() => { const t = S.phone.find(x => x.member_id === k.id && x.day === today()); return t ? `<div class="small">Telefono oggi: ${hm(t.counted_minutes)}${t.quota != null ? ' su ' + hm(t.quota) : ''}</div>` : ''; })()}${S.goals.filter(g => g.member_id === k.id && g.kind === 'short').map(g => `<div class="small">🎯 ${esc(g.title)}: ${p.week_points || 0} di ${g.target_points}</div>`).join('')}</div>`;
   }).join('');
 
-  const ed = k => S.chores.filter(c => c.member_id === k.id && !c.auto && !(c.source_key && c.due_on < today())).map(c => `<div class="edit"><div><div class="tname">${esc(c.title)}</div><div class="small">${c.points === 0 ? 'Si fa e basta' : ''}${c.points === 0 ? ' · ' : ''}${c.every_days ? (c.every_days === 1 ? 'ogni giorno' : 'ogni ' + c.every_days + ' giorni') : 'una volta'}${c.needs_photo ? ' · con foto' : ''}${c.missed_penalty ? ' · se saltata −' + c.missed_penalty : ''}${c.steps?.length ? ' · ' + c.steps.length + ' passaggi' : ''}</div><button class="del" data-del="${c.id}">Togli</button></div>
+  const ed = k => S.chores.filter(c => c.member_id === k.id && !c.auto && !(c.source_key && c.due_on < today())).map(c => `<div class="edit"><div><div class="tname">${esc(c.title)}</div><div class="small">${c.points === 0 ? 'Si fa e basta' : ''}${c.points === 0 ? ' · ' : ''}${c.every_days ? (c.every_days === 1 ? 'ogni giorno' : 'ogni ' + c.every_days + ' giorni') : 'una volta'}${c.needs_photo ? ' · con foto' : ''}${c.missed_penalty ? ' · se saltata −' + c.missed_penalty : ''}${c.steps?.length ? ' · ' + c.steps.length + ' passaggi' : ''}</div><button class="del" style="color:var(--acc)" data-editgo="${c.id}">Modifica</button> <button class="del" data-del="${c.id}">Togli</button></div>
     <div class="stepper"><button data-pm="${c.id}:-5" aria-label="Meno 5 punti">−</button><output>${c.points}</output><button data-pm="${c.id}:5" aria-label="Più 5 punti">+</button></div></div>`).join('');
 
 
@@ -183,25 +331,17 @@ function parView() {
       ${registro(k, true)}
       ${isLittle(k) ? `<div class="edit"><div><div class="tname">Premio del barattolo</div><input type="text" data-prize="${k.id}" value="${esc(k.jar_prize || '')}" maxlength="40" style="margin-top:6px"></div><div class="stepper"><button data-goal="${k.id}:-10" aria-label="Meno 10">−</button><output>${k.jar_goal}</output><button data-goal="${k.id}:10" aria-label="Più 10">+</button></div></div>` : ''}
       ${ed(k)}
-      <details style="margin-top:10px"><summary class="tname" style="cursor:pointer">+ Nuova mansione per ${esc(k.display_name)}</summary>
-        <form data-add="${k.id}">
-          <label class="lab">Nome</label><input type="text" name="title" required maxlength="80" placeholder="Es. Stendere i panni">
-          ${isLittle(k) ? `<label class="lab">Disegno</label><div class="icons">${Object.keys(ICON).map(i => `<button type="button" data-icon="${i}" aria-pressed="${S.newIcon === i}">${ICON[i]}</button>`).join('')}</div>` : ''}
-          <label class="lab">Punti</label><input type="number" name="points" min="0" max="500" step="5" value="10">
-          <label class="lab">Quando torna</label><select name="every"><option value="1">Ogni giorno</option><option value="2">Ogni 2 giorni</option><option value="3">Ogni 3 giorni</option><option value="7">Ogni settimana</option><option value="14">Ogni 2 settimane</option><option value="">Una volta sola</option></select>
-          ${isLittle(k) ? '' : `<label class="lab">Passaggi (uno per riga, facoltativi)</label><textarea name="steps" placeholder="Letto fatto&#10;Scrivania libera"></textarea>
-          <label class="tog"><input type="checkbox" name="photo">Chiedi una foto come prova</label>
-          <label class="lab">Punti tolti se un giorno non la fa (0 = nessuno)</label><input type="number" name="penalty" min="0" max="100" step="5" value="0">`}
-          <button class="btn acc wide" style="margin-top:12px">Aggiungi</button>
-        </form></details>
+      <details style="margin-top:10px"><summary class="tname" style="cursor:pointer">+ Nuova mansione per ${esc(k.display_name)}</summary>${choreForm(k)}</details>
+      <button class="del" style="color:var(--acc);margin-top:8px" data-v="set">Modifica mansioni e obiettivi in ⚙️ Impostazioni</button>
     </div>`).join('');
 
   return `<div class="pad card">
-  <h1 class="h1">Ciao ${esc(first(S.me))}</h1>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h1 class="h1">Ciao ${esc(first(S.me))}</h1><button class="btn ghost" data-v="set">⚙️ Impostazioni</button></div>
   <p class="small" style="margin:8px 0 0">Mamma e babbo hanno gli stessi poteri, ognuno col suo accesso.</p>
   <div class="edit" style="border:0;margin-top:10px"><div><div class="tname">Entra anche da un altro telefono o computer</div><div class="small">Senza email: mostra un codice e lo scrivi sull'altro dispositivo.</div></div><button class="btn ghost" data-pair="${S.me.id}">Codice</button></div>
   ${pairBox(S.me)}
   <h2 class="sec">Da approvare ${pend.length ? '(' + pend.length + ')' : ''}</h2><div class="card">${ap}</div>
+  ${parWishes()}
   <h2 class="sec">Questa settimana</h2><div class="week">${week}</div>
   ${kidSections}
   <p class="small" style="margin-top:16px">Alla piccola i punti non si tolgono mai: "Non ancora" rimette la mansione da fare, senza togliere nulla.</p></div>`;
@@ -211,17 +351,19 @@ function render() {
   if (!S.me) return;
   const parent = S.me.role === 'parent';
   if (!S.view) S.view = parent ? 'par' : S.me.id;
-  const bar = parent ? `<div class="bar viewbar">${[['par', 'Genitori'], ...kids().map(k => [k.id, k.display_name])].map(([v, n]) => `<button data-v="${v}" aria-pressed="${S.view === v}">${esc(n)}</button>`).join('')}</div>` : '';
+  const bar = parent ? `<div class="bar viewbar">${[['par', 'Genitori'], ...kids().map(k => [k.id, k.display_name]), ['set', '⚙️']].map(([v, n]) => `<button data-v="${v}" aria-pressed="${S.view === v}">${esc(n)}</button>`).join('')}</div>` : '';
   let body;
   if (S.view === 'par') body = parView();
+  else if (S.view === 'set') body = setView();
   else { const k = viewing() || S.me; body = (parent ? `<p class="peek">Stai vedendo lo schermo di ${esc(k.display_name)}. Se segni qualcosa da qui, vale come già approvato.</p>` : '') + (isLittle(k) ? kidView(k) : teenView(k)); }
   $('#main').innerHTML = bar + body;
-  document.body.style.background = (S.view !== 'par' && isLittle(viewing() || S.me)) ? '#fff6d6' : '';
-  if (S.view === 'par') loadPhotos();
+  document.body.style.background = (S.view !== 'par' && S.view !== 'set' && isLittle(viewing() || S.me)) ? '#fff6d6' : '';
+  loadPhotos();
 }
 
 async function loadPhotos() {
-  const need = S.comps.filter(x => x.status === 'pending' && x.photo_path && !S.photoUrls[x.photo_path]).map(x => x.photo_path);
+  const need = [...S.comps.filter(x => x.status === 'pending' && x.photo_path), ...S.wishes.filter(w => w.photo_path && w.status !== 'no')].map(x => x.photo_path).filter(x => !S.photoUrls[x] && !S.photoTried?.has(x));
+  (S.photoTried = S.photoTried || new Set()); need.forEach(x => S.photoTried.add(x));
   if (!need.length) return;
   const { data } = await sb.storage.from('prove').createSignedUrls(need, 3600);
   (data || []).forEach(d => { if (d.signedUrl) S.photoUrls[d.path] = d.signedUrl; });
@@ -295,7 +437,7 @@ document.addEventListener('click', async e => {
   if (d.del) {
     const c = S.chores.find(x => x.id === d.del);
     el.textContent = 'Tocca ancora per togliere'; if (!el.dataset.sure) { el.dataset.sure = 1; return; }
-    await sb.from('chores').update({ active: false }).eq('id', c.id); toast('Tolta: "' + c.title + '"'); await refresh(); return;
+    await sb.from('chores').update({ active: false }).eq('id', c.id); S.edit = null; toast('Tolta: "' + c.title + '"'); await refresh(); return;
   }
   if (d.argo) {
     el.textContent = 'Sto leggendo Argo…'; el.disabled = true;
@@ -304,6 +446,30 @@ document.addEventListener('click', async e => {
     toast(r.ok ? 'Registro aggiornato' : 'Argo non ha risposto: ' + (r.message || 'riprova più tardi'));
     await refresh(); return;
   }
+  if (d.edit !== undefined || d.editgo) {
+    const id = d.editgo || d.edit || null, c = S.chores.find(x => x.id === id);
+    S.edit = id; if (c?.icon) S.newIcon = c.icon; if (d.editgo) S.view = 'set'; render();
+    if (id) document.querySelector(`[data-chore="${id}"]`)?.scrollIntoView({ block: 'center' }); return;
+  }
+  if (d.wclaim) {
+    const { error } = await sb.from('wishes').update({ status: 'claimed' }).eq('id', d.wclaim);
+    if (error) { toast(/sufficienti/.test(error.message) ? 'Non hai ancora abbastanza punti' : 'Non salvato, riprova'); return; }
+    party('Chiesto!'); await refresh(); return;
+  }
+  const wst = d.wx ? ['xmas', d.wx] : d.wnot ? ['no', d.wnot] : d.wgive ? ['given', d.wgive] : d.wre ? ['new', d.wre] : null;
+  if (wst) {
+    const { error } = await sb.from('wishes').update({ status: wst[0] }).eq('id', wst[1]);
+    toast(error ? 'Non salvato, riprova' : { xmas: 'Segnato: a Natale', no: 'Segnato: per ora no', given: 'Consegnato!', new: 'Rimesso da decidere' }[wst[0]]); await refresh(); return;
+  }
+  if (d.wdel) {
+    el.textContent = 'Tocca ancora'; if (!el.dataset.sure) { el.dataset.sure = 1; return; }
+    await sb.from('wishes').delete().eq('id', d.wdel); await refresh(); return;
+  }
+  if (d.gdel) {
+    el.textContent = 'Tocca ancora per togliere'; if (!el.dataset.sure) { el.dataset.sure = 1; return; }
+    await sb.from('goals').update({ active: false }).eq('id', d.gdel); toast('Obiettivo tolto'); await refresh(); return;
+  }
+  if (d.draw) { openDraw(S.members.find(m => m.id === d.draw)); return; }
   if (d.icon) { S.newIcon = d.icon; el.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); return; }
   if (d.pair) {
     const k = S.members.find(m => m.id === d.pair), code = makeCode();
@@ -320,24 +486,90 @@ document.addEventListener('change', async e => {
   if (d.ck) { const [id, i] = d.ck.split(':'); (S.checks[id] = S.checks[id] || [])[+i] = e.target.checked; render(); }
   if (d.self) { S.self[d.self] = e.target.checked; render(); }
   if (d.ph) { const f = e.target.files?.[0]; if (f) { const blob = await shrink(f); S.photos[d.ph] = { blob, url: URL.createObjectURL(blob) }; render(); } }
+  if (d.wph) { const f = e.target.files?.[0]; if (f) await addWishPic(S.members.find(m => m.id === d.wph), await shrink(f), 'Desiderio con foto'); }
+  if (d.gkind) { S.goalKind = e.target.value; S.goalOpenFor = e.target.closest('form').dataset.goaladd; render(); }
   if (d.prize) { const v = e.target.value.trim(); const { error } = await sb.from('members').update({ jar_prize: v }).eq('id', d.prize); toast(error ? 'Non salvato' : 'Premio salvato'); await refresh(); }
 });
 
-document.addEventListener('submit', async e => {
-  const f = e.target; if (!f.dataset.add) return; e.preventDefault();
-  const k = S.members.find(m => m.id === f.dataset.add), fd = new FormData(f);
-  const row = {
-    family_id: k.family_id, member_id: k.id, title: fd.get('title').trim(),
-    points: Math.max(0, Math.min(500, +fd.get('points') || 0)),
+const num = (v, lo, hi) => Math.max(lo, Math.min(hi, +v || 0));
+function choreRow(k, fd) {
+  return {
+    title: fd.get('title').trim(), points: num(fd.get('points'), 0, 500),
     every_days: fd.get('every') ? +fd.get('every') : null,
     icon: isLittle(k) ? S.newIcon : null,
     steps: (fd.get('steps') || '').split('\n').map(s => s.trim()).filter(Boolean).slice(0, 10),
-    needs_photo: !!fd.get('photo'), sort: 100, missed_penalty: Math.max(0, Math.min(100, +fd.get('penalty') || 0)),
+    needs_photo: !!fd.get('photo'), missed_penalty: num(fd.get('penalty'), 0, 100),
   };
-  const { error } = await sb.from('chores').insert(row);
-  if (error) { toast('Non salvata, riprova'); return; }
-  toast('Aggiunta a ' + k.display_name); await refresh();
+}
+document.addEventListener('submit', async e => {
+  const f = e.target, d = f.dataset, fd = new FormData(f); e.preventDefault();
+  const btn = f.querySelector('button:not([type=button])'); if (btn) btn.disabled = true;
+  let error = null, ok = '';
+  if (d.add) {
+    const k = S.members.find(m => m.id === d.add);
+    ({ error } = await sb.from('chores').insert({ family_id: k.family_id, member_id: k.id, sort: 100, ...choreRow(k, fd) })); ok = 'Aggiunta a ' + k.display_name;
+  } else if (d.chore) {
+    const c = S.chores.find(x => x.id === d.chore), k = S.members.find(m => m.id === c.member_id);
+    ({ error } = await sb.from('chores').update(choreRow(k, fd)).eq('id', c.id)); ok = 'Mansione salvata'; if (!error) S.edit = null;
+  } else if (d.rules) {
+    ({ error } = await sb.from('family_settings').update({ phone_points: num(fd.get('phone_points'), 0, 200), phone_homework_points: num(fd.get('phone_homework_points'), 0, 200), argo_homework_points: num(fd.get('argo_homework_points'), 0, 200), spontaneous_multiplier: num(fd.get('spontaneous_multiplier'), 1, 3), updated_at: new Date().toISOString() }).eq('family_id', S.me.family_id)); ok = 'Regole salvate';
+  } else if (d.wish) {
+    const k = S.members.find(m => m.id === d.wish), link = (fd.get('link') || '').trim();
+    ({ error } = await sb.from('wishes').insert({ family_id: k.family_id, member_id: k.id, title: fd.get('title').trim(), link: /^https?:\/\//i.test(link) ? link : null })); ok = 'Desiderio aggiunto: ora mamma e babbo decidono il prezzo';
+  } else if (d.price) {
+    const pts = fd.get('pts') === '' ? null : num(fd.get('pts'), 0, 100000), eu = fd.get('eur') === '' ? null : num(fd.get('eur'), 0, 100000);
+    if (pts == null && eu == null) { toast('Scrivi i punti o gli euro'); if (btn) btn.disabled = false; return; }
+    ({ error } = await sb.from('wishes').update({ status: 'priced', price_points: pts, price_euro: eu }).eq('id', d.price)); ok = 'Prezzo messo';
+  } else if (d.goaladd || d.goalf) {
+    const g = S.goals.find(x => x.id === d.goalf), k = S.members.find(m => m.id === (d.goaladd || g.member_id)), kind = g ? g.kind : S.goalKind;
+    const row = { title: fd.get('title').trim() };
+    if (kind === 'short') Object.assign(row, { target_points: num(fd.get('target_points'), 10, 5000), miss_rule: (fd.get('miss_rule') || '').trim() || null });
+    else Object.assign(row, { target_euro: num(fd.get('target_euro'), 1, 1000000), parent_euro_per_10: num(fd.get('parent_euro_per_10'), 0, 100), min_save_pct: num(fd.get('min_save_pct'), 0, 100) });
+    ({ error } = g ? await sb.from('goals').update(row).eq('id', g.id) : await sb.from('goals').insert({ family_id: k.family_id, member_id: k.id, kind, ...row }));
+    ok = g ? 'Obiettivo salvato' : 'Obiettivo creato'; if (!error) S.goalOpenFor = null;
+  } else if (d.save) {
+    const g = S.goals.find(x => x.id === d.save), amount = num(fd.get('amount'), 0, 100000), src = fd.get('source');
+    const rows = [{ family_id: g.family_id, goal_id: g.id, member_id: g.member_id, amount, source: src, created_by: S.me.id }];
+    if (src === 'figlia' && +g.parent_euro_per_10) rows.push({ ...rows[0], amount: Math.round(amount * g.parent_euro_per_10 / 10 * 100) / 100, source: 'genitori', note: 'contributo per i suoi ' + eur(amount) });
+    ({ error } = await sb.from('savings').insert(rows)); ok = 'Aggiunto al salvadanaio'; S.edit = g.id;
+  } else { if (btn) btn.disabled = false; return; }
+  if (btn) btn.disabled = false;
+  if (error) { console.warn(error); toast('Non salvato, riprova'); return; }
+  toast(ok); await refresh();
 });
+
+async function addWishPic(kid, blob, title) {
+  try {
+    const path = `${S.me.id}/${crypto.randomUUID()}.jpg`;
+    let { error } = await sb.storage.from('prove').upload(path, blob, { contentType: 'image/jpeg' }); if (error) throw error;
+    ({ error } = await sb.from('wishes').insert({ family_id: kid.family_id, member_id: kid.id, title, photo_path: path })); if (error) throw error;
+    party('Che bello!'); await refresh();
+  } catch (e) { toast('Non sono riuscito a salvare. Riprova.'); }
+}
+
+function openDraw(kid) {
+  const cols = ['#222', '#e5484d', '#ff9f1c', '#ffd23f', '#1f9d6b', '#3b82f6', '#a855f7', '#ff7eb6'];
+  const ov = document.createElement('div'); ov.className = 'drawov';
+  ov.innerHTML = `<div class="drawbox"><canvas width="720" height="720" aria-label="Foglio per disegnare"></canvas>
+    <div class="pal">${cols.map((c, i) => `<button style="background:${c}" data-c="${c}" aria-label="Colore" aria-pressed="${i === 0}"></button>`).join('')}<button data-clear="1" aria-label="Cancella tutto">🧽</button></div>
+    <div class="acts"><button class="btn ghost" data-x="1">Chiudi</button><button class="btn acc" data-ok="1">Fatto!</button></div></div>`;
+  document.body.append(ov);
+  const cv = ov.querySelector('canvas'), cx = cv.getContext('2d');
+  const blank = () => { cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); };
+  blank(); cx.lineCap = cx.lineJoin = 'round'; cx.lineWidth = 14; cx.strokeStyle = cols[0];
+  let down = false, drew = false;
+  const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+  cv.addEventListener('pointerdown', e => { down = true; drew = true; cv.setPointerCapture(e.pointerId); cx.beginPath(); cx.moveTo(...pt(e)); cx.lineTo(...pt(e)); cx.stroke(); });
+  cv.addEventListener('pointermove', e => { if (!down) return; cx.lineTo(...pt(e)); cx.stroke(); });
+  cv.addEventListener('pointerup', () => { down = false; });
+  ov.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+    if (b.dataset.c) { cx.strokeStyle = b.dataset.c; ov.querySelectorAll('[data-c]').forEach(x => x.setAttribute('aria-pressed', x === b)); }
+    if (b.dataset.clear) { blank(); drew = false; }
+    if (b.dataset.x) ov.remove();
+    if (b.dataset.ok) { if (!drew) { ov.remove(); return; } b.disabled = true; const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .85)); ov.remove(); await addWishPic(kid, blob, 'Disegno'); }
+  });
+}
 
 // ---------- accesso ----------
 function show(id) { ['loading', 'login', 'stranger', 'main'].forEach(s => $('#' + s).classList.toggle('hide', s !== id)); $('#out').classList.toggle('hide', id !== 'main' && id !== 'stranger'); }
