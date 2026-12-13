@@ -211,10 +211,44 @@ function parWishes() {
 
 // ---------- obiettivi ----------
 function weekLeft() { const d = new Date(today() + 'T12:00').getDay(); return d === 0 ? 0 : 7 - d; }
+const addD = (s, n) => new Date(Date.parse(s + 'T12:00Z') + n * 864e5).toISOString().slice(0, 10);
+const DOW = ['', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
+// Obiettivo "tutto fatto": ogni mansione e compito della settimana, da lunedì all'ultimo giorno che conta
+function weekAll(kid, g) {
+  const t = today(), dow = (new Date(t + 'T12:00Z').getUTCDay() + 6) % 7, mon = addD(t, -dow), last = addD(mon, (g.last_dow || 5) - 1);
+  const upto = t < last ? t : last, missed = [], open = [];
+  const comps = S.comps.filter(x => x.member_id === kid.id && x.status !== 'rejected');
+  for (const c of S.chores.filter(c => c.member_id === kid.id && !c.auto)) {
+    const done = comps.filter(x => x.chore_id === c.id).map(x => x.done_on), born = (c.created_at || mon).slice(0, 10);
+    const start = born > mon ? born : mon;
+    if (c.every_days == null) {
+      if (!c.due_on || c.due_on < mon || c.due_on > addD(last, 1) || done.length) continue;
+      if (c.due_on < t) missed.push([c.title, c.due_on]); else open.push(c.title);
+      continue;
+    }
+    const N = c.every_days;
+    if (N === 1) {
+      for (let d = start; d <= upto; d = addD(d, 1)) if (!done.includes(d)) { if (d < t) missed.push([c.title, d]); else open.push(c.title); }
+      continue;
+    }
+    const ok = (a, b) => done.some(x => x >= a && x <= b) || (born >= a && born <= b);
+    let lost = false;
+    for (let d = start; d <= upto && d < t; d = addD(d, 1)) if (!ok(addD(d, -N), d)) { missed.push([c.title, addD(d, -1)]); lost = true; break; }
+    if (!lost && t <= last && !ok(addD(t, -N + 1), t)) open.push(c.title);
+  }
+  return { missed, open, last, over: t > last, left: Math.max(0, Math.round((Date.parse(last) - Date.parse(t)) / 864e5)) };
+}
 function goalCards(kid) {
   if (!FULL) return '';
   const p = S.pts[kid.id] || { week_points: 0 }, own = S.me.id === kid.id;
   return S.goals.filter(g => g.member_id === kid.id).map(g => {
+    if (g.kind === 'short' && g.rule === 'all') {
+      const w = weekAll(kid, g), lost = w.missed.length > 0, mine = own;
+      const head = lost ? `<div class="big" style="color:var(--bad)">Saltato questa settimana</div>` : w.over ? `<div class="big" style="color:var(--ok)">Obiettivo raggiunto! 🎉</div>` : `<div class="big">Finora tutto fatto ✓</div>`;
+      const body = lost ? `<div class="small">${mine ? 'Non hai fatto' : 'Non fatto'}: ${w.missed.slice(0, 4).map(([n, d]) => esc(cap(n, 40)) + ' (' + dIt(d) + ')').join(', ')}${w.missed.length > 4 ? ' e altro' : ''}.</div>${g.miss_rule ? `<div class="small">${esc(g.miss_rule)}</div>` : ''}<div class="small">Lunedì si riparte da capo.</div>`
+        : w.over ? '' : `<div class="small">Deve essere fatto tutto fino a ${DOW[g.last_dow || 5]}: ${w.left ? (w.left === 1 ? 'manca ancora domani' : 'mancano ancora ' + w.left + ' giorni') + ' dopo oggi' : 'oggi è l\'ultimo giorno'}.</div>${w.open.length ? `<div class="small">Oggi ancora da fare: ${w.open.slice(0, 6).map(n => esc(cap(n, 40))).join(', ')}.</div>` : '<div class="small">Per oggi è tutto fatto.</div>'}`;
+      return `<div class="card goal" style="margin-top:12px"><div class="nums"><span class="tname">🎯 ${esc(g.title)}</span><span class="small nw">tutto o niente</span></div>${head}${body}</div>`;
+    }
     if (g.kind === 'short') {
       const t = g.target_points || 1, have = p.week_points || 0, pct = Math.min(100, have / t * 100), left = weekLeft();
       return `<div class="card goal" style="margin-top:12px"><div class="nums"><span class="tname">🎯 ${esc(g.title)}</span><span class="small nw">riparte lunedì</span></div>
@@ -257,12 +291,13 @@ function choreForm(k, c) {
     ${c ? `<button type="button" class="btn ghost wide" style="margin-top:8px" data-edit="">Chiudi senza salvare</button><button type="button" class="del" style="margin-top:8px" data-del="${c.id}">Togli questa mansione</button>` : ''}</form>`;
 }
 function goalForm(k, g) {
-  const kind = g ? g.kind : S.goalKind, short = kind === 'short';
+  const kind = g ? g.kind : S.goalKind, short = kind === 'short', rule = g ? (g._rule || g.rule) : (S.goalRule || 'all');
   return `<form ${g ? `data-goalf="${g.id}"` : `data-goaladd="${k.id}"`}>
     ${g ? '' : `<label class="lab">Tipo</label><select data-gkind="1"><option value="short" ${short ? 'selected' : ''}>Obiettivo della settimana (riparte ogni lunedì)</option><option value="long" ${short ? '' : 'selected'}>Salvadanaio per un sogno grande (non si azzera)</option></select>`}
     <label class="lab">Nome</label><input type="text" name="title" required maxlength="60" value="${esc(g?.title || '')}" placeholder="${short ? 'Uscita del sabato sera' : 'La macchina'}">
-    ${short ? `<label class="lab">Punti da fare nella settimana</label><input type="number" name="target_points" min="10" max="5000" step="10" required value="${g?.target_points || 150}">
-    <label class="lab">Se non ci arriva in tempo</label><input type="text" name="miss_rule" maxlength="120" value="${esc(g?.miss_rule || '')}" placeholder="L'uscita salta o si accorcia">`
+    ${short ? `<label class="lab">Come si raggiunge</label><select name="rule" data-grule="${g ? g.id : 'new'}"><option value="all" ${rule === 'all' ? 'selected' : ''}>Tutto fatto: ogni mansione e ogni compito della settimana</option><option value="points" ${rule === 'points' ? 'selected' : ''}>Raggiungere un numero di punti</option></select>
+    ${rule === 'all' ? `<label class="lab">Fino a che giorno conta</label><select name="last_dow">${[4, 5, 6, 7].map(n => `<option value="${n}" ${(g?.last_dow || 5) === n ? 'selected' : ''}>${DOW[n]}</option>`).join('')}</select>` : `<label class="lab">Punti da fare nella settimana</label><input type="number" name="target_points" min="10" max="5000" step="10" required value="${g?.target_points || 150}">`}
+    <label class="lab">Se non ci arriva in tempo</label><input type="text" name="miss_rule" maxlength="120" value="${esc(g?.miss_rule || '')}" placeholder="${rule === 'all' ? 'Sabato non esce' : 'L\'uscita salta'}">`
     : `<label class="lab">Quanto serve (euro)</label><input type="number" name="target_euro" min="1" max="1000000" step="1" required value="${g?.target_euro || ''}">
     <label class="lab">Ogni 10 € suoi, mamma e babbo aggiungono (euro)</label><input type="number" name="parent_euro_per_10" min="0" max="100" step="0.5" value="${g?.parent_euro_per_10 ?? 5}">
     <label class="lab">Parte minima della paghetta da mettere qui (%)</label><input type="number" name="min_save_pct" min="0" max="100" step="5" value="${g?.min_save_pct ?? 20}">`}
@@ -319,7 +354,7 @@ function parView() {
   const week = kids().map(k => {
     const p = S.pts[k.id] || {}, cs = S.chores.filter(c => c.member_id === k.id && c.points > 0 && !c.auto);
     const done = cs.filter(c => chState(c).st !== 'todo').length;
-    return `<div class="card"><div class="tname">${esc(k.display_name)}</div><div class="big">${p.week_points || 0} ${isLittle(k) ? '★' : 'pt'}</div><div class="small">In tutto: ${p.points || 0}</div><div class="small">Mansioni fatte ora: ${done} di ${cs.length}</div>${(() => { const t = S.phone.find(x => x.member_id === k.id && x.day === today()); return t ? `<div class="small">Telefono oggi: ${hm(t.counted_minutes)}${t.quota != null ? ' su ' + hm(t.quota) : ''}</div>` : ''; })()}${(FULL ? S.goals : []).filter(g => g.member_id === k.id && g.kind === 'short').map(g => `<div class="small">🎯 ${esc(g.title)}: ${p.week_points || 0} di ${g.target_points}</div>`).join('')}</div>`;
+    return `<div class="card"><div class="tname">${esc(k.display_name)}</div><div class="big">${p.week_points || 0} ${isLittle(k) ? '★' : 'pt'}</div><div class="small">In tutto: ${p.points || 0}</div><div class="small">Mansioni fatte ora: ${done} di ${cs.length}</div>${(() => { const t = S.phone.find(x => x.member_id === k.id && x.day === today()); return t ? `<div class="small">Telefono oggi: ${hm(t.counted_minutes)}${t.quota != null ? ' su ' + hm(t.quota) : ''}</div>` : ''; })()}${(FULL ? S.goals : []).filter(g => g.member_id === k.id && g.kind === 'short').map(g => { if (g.rule !== 'all') return `<div class="small">🎯 ${esc(g.title)}: ${p.week_points || 0} di ${g.target_points}</div>`; const w = weekAll(k, g); return `<div class="small">🎯 ${esc(g.title)}: ${w.missed.length ? '<b style="color:var(--bad)">saltato</b>' : w.over ? '<b style="color:var(--ok)">raggiunto</b>' : 'tutto fatto finora'}</div>`; }).join('')}</div>`;
   }).join('');
 
   const ed = k => S.chores.filter(c => c.member_id === k.id && !c.auto && !(c.source_key && c.due_on < today())).map(c => `<div class="edit"><div><div class="tname">${esc(c.title)}</div><div class="small">${c.points === 0 ? 'Si fa e basta' : ''}${c.points === 0 ? ' · ' : ''}${c.every_days ? (c.every_days === 1 ? 'ogni giorno' : 'ogni ' + c.every_days + ' giorni') : 'una volta'}${c.needs_photo ? ' · con foto' : ''}${c.missed_penalty ? ' · se saltata −' + c.missed_penalty : ''}${c.steps?.length ? ' · ' + c.steps.length + ' passaggi' : ''}</div> ${c.source_key || !FULL ? '' : `<button class="del" style="color:var(--acc)" data-editgo="${c.id}">Modifica</button> `}<button class="del" data-del="${c.id}">Togli</button></div>
@@ -490,6 +525,7 @@ document.addEventListener('change', async e => {
   if (d.self) { S.self[d.self] = e.target.checked; render(); }
   if (d.ph) { const f = e.target.files?.[0]; if (f) { const blob = await shrink(f); S.photos[d.ph] = { blob, url: URL.createObjectURL(blob) }; render(); } }
   if (d.wph) { const f = e.target.files?.[0]; if (f) await addWishPic(S.members.find(m => m.id === d.wph), await shrink(f), 'Desiderio con foto'); }
+  if (d.grule) { if (d.grule === 'new') { S.goalRule = e.target.value; S.goalOpenFor = e.target.closest('form').dataset.goaladd; } else { const g = S.goals.find(x => x.id === d.grule); g._rule = e.target.value; S.edit = g.id; } render(); }
   if (d.gkind) { S.goalKind = e.target.value; S.goalOpenFor = e.target.closest('form').dataset.goaladd; render(); }
   if (d.prize) { const v = e.target.value.trim(); const { error } = await sb.from('members').update({ jar_prize: v }).eq('id', d.prize); toast(error ? 'Non salvato' : 'Premio salvato'); await refresh(); }
 });
@@ -526,7 +562,7 @@ document.addEventListener('submit', async e => {
   } else if (d.goaladd || d.goalf) {
     const g = S.goals.find(x => x.id === d.goalf), k = S.members.find(m => m.id === (d.goaladd || g.member_id)), kind = g ? g.kind : S.goalKind;
     const row = { title: fd.get('title').trim() };
-    if (kind === 'short') Object.assign(row, { target_points: num(fd.get('target_points'), 10, 5000), miss_rule: (fd.get('miss_rule') || '').trim() || null });
+    if (kind === 'short') { const rule = fd.get('rule') || 'points'; Object.assign(row, { rule, miss_rule: (fd.get('miss_rule') || '').trim() || null }); if (rule === 'all') row.last_dow = num(fd.get('last_dow'), 1, 7); else row.target_points = num(fd.get('target_points'), 10, 5000); }
     else Object.assign(row, { target_euro: num(fd.get('target_euro'), 1, 1000000), parent_euro_per_10: num(fd.get('parent_euro_per_10'), 0, 100), min_save_pct: num(fd.get('min_save_pct'), 0, 100) });
     ({ error } = g ? await sb.from('goals').update(row).eq('id', g.id) : await sb.from('goals').insert({ family_id: k.family_id, member_id: k.id, kind, ...row }));
     ok = g ? 'Obiettivo salvato' : 'Obiettivo creato'; if (!error) S.goalOpenFor = null;
