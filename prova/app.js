@@ -349,6 +349,8 @@ const chatKey = () => 'spazio:' + S.me.id;
 const chatLoad = () => { if (!S.chat) { try { S.chat = JSON.parse(localStorage.getItem(chatKey()) || '[]'); } catch { S.chat = []; } } return S.chat; };
 const chatSave = () => localStorage.setItem(chatKey(), JSON.stringify(S.chat.slice(-200)));
 const HELP = `<div class="help"><b>Non sei da sola.</b> Telefono Azzurro <a href="tel:19696">19696</a> (gratis, 24 ore su 24, anche chat su <a href="https://azzurro.it" target="_blank" rel="noopener">azzurro.it</a>). Se sei in pericolo adesso: <a href="tel:112">112</a>.<br><button class="btn acc" data-talk="1" style="margin-top:8px">Avvisa mamma e babbo: ho bisogno di parlarvi</button></div>`;
+const OPEN_Q = ['Ciao! Questo è il tuo spazio 🙂 Com\'è andata oggi, in una parola?', 'Ehi! Se potessi fare una cosa qualsiasi questo weekend, cosa sceglieresti?', 'Ciao! C\'è una cosa che ti è piaciuta questa settimana? Anche piccola.', 'Ehi 🙂 Cosa ti sta girando in testa ultimamente?', 'Ciao! Se avessi una bacchetta magica per cambiare una cosa della tua giornata, quale sarebbe?', 'Ehi! C\'è qualcosa che desideri tanto in questo periodo?', 'Ciao! Di cosa avresti voglia di parlare oggi: scuola, amici, sogni, o altro?'];
+const CHIPS = ['Com\'è andata oggi', 'Una cosa che desidero', 'Mi preoccupa una cosa', 'Amicizie', 'Scuola e studio', 'Non so, fammi tu una domanda'];
 function spazioView() {
   const msgs = chatLoad(), parent = S.me.role === 'parent';
   const bub = (m, i) => `<div class="bub ${m.role}">${esc(m.content).replace(/\n/g, '<br>')}${m.role === 'user' ? `<button class="share" data-share="${i}">${m.shared ? 'Condiviso ✓' : 'Condividi con mamma e babbo'}</button>` : ''}</div>`;
@@ -356,9 +358,10 @@ function spazioView() {
   ${parent ? '<p class="peek" style="margin-top:0">🧪 Prova per i genitori: rispondo come risponderei a Nicole. Anche questa chat resta solo su questo telefono.</p>' : ''}
   <div class="sp-head"><span class="sp-ico">💬</span><div><h1 class="h1" style="font-size:24px">Il mio spazio</h1><div class="small">Privato: resta solo su questo telefono, mamma e babbo non lo leggono.</div></div></div>
   <details class="small sp-info"><summary>Come funziona</summary>Puoi scrivere di scuola, amicizie, ansia, scelte, quello che vuoi. Ti risponde un'intelligenza artificiale: non è uno psicologo e non sostituisce mamma, babbo o un adulto di fiducia, ma ti aiuta a pensarci su. Se vuoi portare un pensiero a mamma e babbo, tocca "Condividi" sotto il tuo messaggio. Se è una cosa seria, ti darà i numeri di aiuto.</details>
-  <div class="chat" id="chat">${msgs.length ? msgs.map(bub).join('') : '<div class="bub assistant">Ciao! Questo è il tuo spazio. Di cosa ti va di parlare oggi? 🙂</div>'}
+  <div class="chat" id="chat">${msgs.length ? msgs.map(bub).join('') : `<div class="bub assistant">${esc(OPEN_Q[new Date().getDate() % OPEN_Q.length])}</div>`}
   ${S.chatBusy ? '<div class="bub assistant typing"><i></i><i></i><i></i></div>' : ''}</div>
   ${S.chatRisk ? HELP : ''}
+  ${S.chatBusy ? '' : `<div class="chips">${CHIPS.map(c => `<button class="chip2" data-chip="${esc(c)}">${esc(c)}</button>`).join('')}</div>`}
   <form data-ask="1" class="sp-form"><textarea name="q" rows="2" maxlength="4000" placeholder="Scrivi qui…" ${S.chatBusy ? 'disabled' : ''}></textarea><button class="btn acc" ${S.chatBusy ? 'disabled' : ''}>Invia</button></form>
   <div class="sp-acts"><button class="del" style="color:var(--acc)" data-talk="1">🙋 Ho bisogno di parlarvi</button><button class="del" data-chatclear="1">Cancella la chat</button></div>
   <button class="btn ghost wide" style="margin-top:12px" data-v="${parent ? 'par' : S.me.id}">← Indietro</button></div>`;
@@ -555,6 +558,7 @@ document.addEventListener('click', async e => {
     toast(error ? 'Non riuscito, riprova' : 'Fatto: mamma e babbo sanno che vuoi parlare 💛'); el.textContent = '🙋 Avvisati'; return;
   }
   if (d.talkseen) { await sb.from('talk_requests').update({ seen_at: new Date().toISOString(), seen_by: S.me.id }).eq('id', d.talkseen); await refresh(); return; }
+  if (d.chip) { const f = document.querySelector('form[data-ask]'); if (f) { f.q.value = d.chip; f.requestSubmit(); } return; }
   if (d.chatclear) { if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Tocca ancora per cancellare'; return; } S.chat = []; S.chatRisk = false; chatSave(); render(); return; }
   if (d.share) {
     const m = chatLoad()[+d.share]; if (!m || m.shared) return;
@@ -630,7 +634,8 @@ document.addEventListener('submit', async e => {
     ({ error } = await sb.from('shared_thoughts').update({ reply: (fd.get('r') || '').trim().slice(0, 4000), replied_by: S.me.id, replied_at: new Date().toISOString() }).eq('id', d.reply)); ok = 'Risposta inviata';
   } else if (d.ask) {
     const q = (fd.get('q') || '').trim(); if (!q || S.chatBusy) { if (btn) btn.disabled = false; return; }
-    chatLoad().push({ role: 'user', content: q }); chatSave(); S.chatBusy = true; render();
+    if (!chatLoad().length) S.chat.push({ role: 'assistant', content: OPEN_Q[new Date().getDate() % OPEN_Q.length] });
+    S.chat.push({ role: 'user', content: q }); chatSave(); S.chatBusy = true; render();
     try {
       const { data: { session } } = await sb.auth.getSession();
       const r = await fetch(URL_ + '/functions/v1/ask', { method: 'POST', headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ messages: S.chat.map(({ role, content }) => ({ role, content })) }) });

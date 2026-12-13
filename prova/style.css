@@ -218,3 +218,6 @@ textarea{padding:10px 12px;min-height:80px}
 .talk{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px;margin-top:12px;border-radius:14px;background:color-mix(in srgb,var(--warn) 18%,var(--card));border:1px solid var(--warn)}.talk>span{font-size:26px}
 @media(prefers-reduced-motion:reduce){.teen *,.spazio *,.teen .hero{animation:none!important}}
 .sp-form textarea{min-height:48px;resize:vertical}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chip2{padding:6px 12px;border-radius:99px;font-size:13px;font-weight:700;border:1.5px solid color-mix(in srgb,var(--g2) 45%,var(--line));color:var(--ink);background:color-mix(in srgb,var(--g2) 6%,var(--card))}
+.chip2:active{transform:scale(.96)}
