@@ -256,3 +256,6 @@ textarea{padding:10px 12px;min-height:80px}
 .ms-love:hover,.ms-love:active{transform:translateY(-3px) rotate(-1deg);transition:transform .2s}
 .ms-moods button:active{transform:scale(1.35)}
 @media (prefers-reduced-motion:reduce){.ms-bg,.ms-spark,.ms-hero h1{animation:none}.ms-spark{display:none}}
+.ms-moods{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.ms input:not([type=file]),.ms select{font:inherit;padding:11px 12px;border:1.5px solid #e4dcf5;border-radius:14px;background:#fff;min-width:0}
+.ms input:focus,.ms textarea:focus,.ms select:focus{outline:none;border-color:#a64dff;box-shadow:0 0 0 3px rgba(166,77,255,.15)}
