@@ -23,7 +23,7 @@ function party(txt) {
 // ---------- stato ----------
 const S = { phone: [], argo: [], argoRun: null, me: null, members: [], chores: [], comps: [], pts: {}, view: null, open: null, checks: {}, self: {}, photos: {}, photoUrls: {}, pair: null, newIcon: 'bed', busy: false, set: null, wishes: [], goals: [], savings: [], edit: null, goalKind: 'short', talks: [], thoughts: [], chat: null, chatBusy: false, chatRisk: false };
 // Impostazioni e obiettivi solo nella versione di prova finché non arriva l'ok
-const FULL = location.pathname.includes('/prova/');
+const FULL = true; // dal 13 dic tutto in uso (prima: solo in /prova/)
 const SET = () => S.set || { phone_points: 10, phone_homework_points: 20, argo_homework_points: 10, spontaneous_multiplier: 2 };
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
 const kids = () => S.members.filter(m => m.role === 'child');
