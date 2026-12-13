@@ -22,6 +22,8 @@ function party(txt) {
 
 // ---------- stato ----------
 const S = { phone: [], argo: [], argoRun: null, me: null, members: [], chores: [], comps: [], pts: {}, view: null, open: null, checks: {}, self: {}, photos: {}, photoUrls: {}, pair: null, newIcon: 'bed', busy: false, set: null, wishes: [], goals: [], savings: [], edit: null, goalKind: 'short' };
+// Impostazioni e obiettivi solo nella versione di prova finché non arriva l'ok
+const FULL = location.pathname.includes('/prova/');
 const SET = () => S.set || { phone_points: 10, phone_homework_points: 20, argo_homework_points: 10, spontaneous_multiplier: 2 };
 const eur = n => (+n || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
 const kids = () => S.members.filter(m => m.role === 'child');
@@ -119,7 +121,7 @@ function kidView(kid) {
   ${p.pending ? '<p class="full">Le stelline tratteggiate aspettano mamma o babbo</p>' : ''}
   <div class="tiles">${tiles || '<p>Nessuna mansione per oggi</p>'}</div>
   ${kidWishes(kid, p)}
-  ${S.goals.some(g => g.member_id === kid.id) ? `<div class="pad">${goalCards(kid)}</div>` : ''}</div>`;
+  ${FULL && S.goals.some(g => g.member_id === kid.id) ? `<div class="pad">${goalCards(kid)}</div>` : ''}</div>`;
 }
 
 function teenView(kid) {
@@ -210,6 +212,7 @@ function parWishes() {
 // ---------- obiettivi ----------
 function weekLeft() { const d = new Date(today() + 'T12:00').getDay(); return d === 0 ? 0 : 7 - d; }
 function goalCards(kid) {
+  if (!FULL) return '';
   const p = S.pts[kid.id] || { week_points: 0 }, own = S.me.id === kid.id;
   return S.goals.filter(g => g.member_id === kid.id).map(g => {
     if (g.kind === 'short') {
@@ -316,10 +319,10 @@ function parView() {
   const week = kids().map(k => {
     const p = S.pts[k.id] || {}, cs = S.chores.filter(c => c.member_id === k.id && c.points > 0 && !c.auto);
     const done = cs.filter(c => chState(c).st !== 'todo').length;
-    return `<div class="card"><div class="tname">${esc(k.display_name)}</div><div class="big">${p.week_points || 0} ${isLittle(k) ? '★' : 'pt'}</div><div class="small">In tutto: ${p.points || 0}</div><div class="small">Mansioni fatte ora: ${done} di ${cs.length}</div>${(() => { const t = S.phone.find(x => x.member_id === k.id && x.day === today()); return t ? `<div class="small">Telefono oggi: ${hm(t.counted_minutes)}${t.quota != null ? ' su ' + hm(t.quota) : ''}</div>` : ''; })()}${S.goals.filter(g => g.member_id === k.id && g.kind === 'short').map(g => `<div class="small">🎯 ${esc(g.title)}: ${p.week_points || 0} di ${g.target_points}</div>`).join('')}</div>`;
+    return `<div class="card"><div class="tname">${esc(k.display_name)}</div><div class="big">${p.week_points || 0} ${isLittle(k) ? '★' : 'pt'}</div><div class="small">In tutto: ${p.points || 0}</div><div class="small">Mansioni fatte ora: ${done} di ${cs.length}</div>${(() => { const t = S.phone.find(x => x.member_id === k.id && x.day === today()); return t ? `<div class="small">Telefono oggi: ${hm(t.counted_minutes)}${t.quota != null ? ' su ' + hm(t.quota) : ''}</div>` : ''; })()}${(FULL ? S.goals : []).filter(g => g.member_id === k.id && g.kind === 'short').map(g => `<div class="small">🎯 ${esc(g.title)}: ${p.week_points || 0} di ${g.target_points}</div>`).join('')}</div>`;
   }).join('');
 
-  const ed = k => S.chores.filter(c => c.member_id === k.id && !c.auto && !(c.source_key && c.due_on < today())).map(c => `<div class="edit"><div><div class="tname">${esc(c.title)}</div><div class="small">${c.points === 0 ? 'Si fa e basta' : ''}${c.points === 0 ? ' · ' : ''}${c.every_days ? (c.every_days === 1 ? 'ogni giorno' : 'ogni ' + c.every_days + ' giorni') : 'una volta'}${c.needs_photo ? ' · con foto' : ''}${c.missed_penalty ? ' · se saltata −' + c.missed_penalty : ''}${c.steps?.length ? ' · ' + c.steps.length + ' passaggi' : ''}</div> ${c.source_key ? '' : `<button class="del" style="color:var(--acc)" data-editgo="${c.id}">Modifica</button> `}<button class="del" data-del="${c.id}">Togli</button></div>
+  const ed = k => S.chores.filter(c => c.member_id === k.id && !c.auto && !(c.source_key && c.due_on < today())).map(c => `<div class="edit"><div><div class="tname">${esc(c.title)}</div><div class="small">${c.points === 0 ? 'Si fa e basta' : ''}${c.points === 0 ? ' · ' : ''}${c.every_days ? (c.every_days === 1 ? 'ogni giorno' : 'ogni ' + c.every_days + ' giorni') : 'una volta'}${c.needs_photo ? ' · con foto' : ''}${c.missed_penalty ? ' · se saltata −' + c.missed_penalty : ''}${c.steps?.length ? ' · ' + c.steps.length + ' passaggi' : ''}</div> ${c.source_key || !FULL ? '' : `<button class="del" style="color:var(--acc)" data-editgo="${c.id}">Modifica</button> `}<button class="del" data-del="${c.id}">Togli</button></div>
     <div class="stepper"><button data-pm="${c.id}:-5" aria-label="Meno 5 punti">−</button><output>${c.points}</output><button data-pm="${c.id}:5" aria-label="Più 5 punti">+</button></div></div>`).join('');
 
 
@@ -332,11 +335,11 @@ function parView() {
       ${isLittle(k) ? `<div class="edit"><div><div class="tname">Premio del barattolo</div><input type="text" data-prize="${k.id}" value="${esc(k.jar_prize || '')}" maxlength="40" style="margin-top:6px"></div><div class="stepper"><button data-goal="${k.id}:-10" aria-label="Meno 10">−</button><output>${k.jar_goal}</output><button data-goal="${k.id}:10" aria-label="Più 10">+</button></div></div>` : ''}
       ${ed(k)}
       <details style="margin-top:10px"><summary class="tname" style="cursor:pointer">+ Nuova mansione per ${esc(k.display_name)}</summary>${choreForm(k)}</details>
-      <button class="del" style="color:var(--acc);margin-top:8px" data-v="set">Modifica mansioni e obiettivi in ⚙️ Impostazioni</button>
+      ${FULL ? '<button class="del" style="color:var(--acc);margin-top:8px" data-v="set">Modifica mansioni e obiettivi in ⚙️ Impostazioni</button>' : ''}
     </div>`).join('');
 
   return `<div class="pad card">
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h1 class="h1">Ciao ${esc(first(S.me))}</h1><button class="btn ghost" data-v="set">⚙️ Impostazioni</button></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h1 class="h1">Ciao ${esc(first(S.me))}</h1>${FULL ? '<button class="btn ghost" data-v="set">⚙️ Impostazioni</button>' : ''}</div>
   <p class="small" style="margin:8px 0 0">Mamma e babbo hanno gli stessi poteri, ognuno col suo accesso.</p>
   <div class="edit" style="border:0;margin-top:10px"><div><div class="tname">Entra anche da un altro telefono o computer</div><div class="small">Senza email: mostra un codice e lo scrivi sull'altro dispositivo.</div></div><button class="btn ghost" data-pair="${S.me.id}">Codice</button></div>
   ${pairBox(S.me)}
@@ -351,7 +354,7 @@ function render() {
   if (!S.me) return;
   const parent = S.me.role === 'parent';
   if (!S.view) S.view = parent ? 'par' : S.me.id;
-  const bar = parent ? `<div class="bar viewbar">${[['par', 'Genitori'], ...kids().map(k => [k.id, k.display_name]), ['set', '⚙️']].map(([v, n]) => `<button data-v="${v}" aria-pressed="${S.view === v}">${esc(n)}</button>`).join('')}</div>` : '';
+  const bar = parent ? `<div class="bar viewbar">${[['par', 'Genitori'], ...kids().map(k => [k.id, k.display_name]), ...(FULL ? [['set', '⚙️']] : [])].map(([v, n]) => `<button data-v="${v}" aria-pressed="${S.view === v}">${esc(n)}</button>`).join('')}</div>` : '';
   let body;
   if (S.view === 'par') body = parView();
   else if (S.view === 'set') body = setView();

@@ -148,3 +148,23 @@ textarea{padding:10px 12px;min-height:80px}
 .kid .full{font-size:22px;text-align:center;padding:4px 16px 0;margin:0}
 .kidscr{border-radius:28px;overflow:hidden;border:1px solid var(--line)}
 .tile .spin{opacity:.5}
+/* desideri, obiettivi, disegno */
+.wishes{padding:4px 16px 24px;background:#fff6d6}
+.khead{font-family:Fredoka,Manrope,sans-serif;font-size:26px;font-weight:600;color:#1b1b1f;margin:6px 4px 12px}
+.wgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.wcard{background:#fff;border-radius:24px;box-shadow:0 5px 0 #e9d9a6;min-height:150px;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#1b1b1f}
+.wcard img{width:100%;height:150px;object-fit:cover;display:block}
+.wcard .wph{font-size:64px}
+.wcard .wb{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);background:#fff;border-radius:99px;padding:2px 12px;font:600 20px Fredoka,Manrope,sans-serif;color:#d98a00;white-space:nowrap;box-shadow:0 2px 6px #0002}
+.wcard .btn{position:absolute;bottom:8px;left:8px;right:8px;font:600 20px Fredoka,Manrope,sans-serif;min-height:48px}
+.wcard.priced{box-shadow:0 5px 0 #ffb48f}.wcard.claimed{box-shadow:0 5px 0 #a9e2c3}
+.wadd{cursor:pointer;border:3px dashed #e9d9a6;box-shadow:none;gap:2px}.wadd span{font-size:52px}.wadd b{font:600 21px Fredoka,Manrope,sans-serif}
+.ticks{position:relative}.ticks b{position:absolute;top:0;bottom:0;width:2px;background:var(--card);opacity:.9}
+.drawov{position:fixed;inset:0;background:#0009;z-index:50;display:grid;place-items:center;padding:12px}
+.drawbox{background:#fff6d6;border-radius:24px;padding:12px;width:min(440px,100%)}
+.drawbox canvas{width:100%;aspect-ratio:1;border-radius:16px;background:#fff;touch-action:none;display:block}
+.pal{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:10px 0}
+.pal button{width:38px;height:38px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 4px #0003;font-size:20px}
+.pal button[aria-pressed=true]{outline:3px solid #1b1b1f}
+.drawbox .acts{display:flex;gap:8px;justify-content:space-between}.drawbox .btn{flex:1}
+.drawbox .btn.ghost{color:#1b1b1f;border-color:#e9d9a6}
