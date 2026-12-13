@@ -61,6 +61,7 @@ async function load() {
   S.pts = Object.fromEntries(p.data.map(r => [r.member_id, r]));
   S.phone = ph.data || []; S.argo = a.data || []; S.argoRun = ar.data?.[0] || null;
   S.set = st.data || null; S.wishes = w.data || []; S.goals = g.data || []; S.savings = sv.data || []; S.talks = tr.data || []; S.thoughts = th.data || [];
+  S.extra = FULL ? ((await sb.from('chores').select('*').not('extra', 'is', null)).data || []) : [];
 }
 
 // ---------- schermate ----------
@@ -168,6 +169,7 @@ function teenView(kid) {
   ${goalCards(kid)}
   ${teenWishes(kid, p)}
   ${FULL && S.set?.ask_for_teen && S.me.id === kid.id ? `<button class="card spazio-cta" data-v="spazio"><span>💬</span><div><div class="tname">Ask me</div><div class="small">Chiedimi quello che vuoi. Privato: mamma e babbo non leggono nulla</div></div></button>` : ''}
+  ${FULL && S.me.id === kid.id ? growCards(kid) : ''}
   ${FULL && S.me.id === kid.id ? `<button class="card spazio-cta ms-cta" data-v="myspace"><span>✨</span><div><div class="tname">My Space</div><div class="small">${msEmpty(msLoad()) ? 'Uno spazio tutto tuo, da riempire quando vuoi' : 'Il tuo angolo personale'}</div></div></button>` : ''}</div>`;
 }
 
@@ -334,6 +336,7 @@ function setView() {
     <label class="lab">Sotto il limite e compiti fatti</label><input type="number" name="phone_homework_points" min="0" max="200" step="5" value="${s.phone_homework_points}">
     <label class="lab">Ogni compito preso dal registro Argo</label><input type="number" name="argo_homework_points" min="0" max="200" step="5" value="${s.argo_homework_points}">
     <label class="lab">Mansione fatta senza che nessuno la chieda: punti per</label><select name="spontaneous_multiplier">${[1, 2, 3].map(n => `<option value="${n}" ${n === s.spontaneous_multiplier ? 'selected' : ''}>×${n}${n === 1 ? ' (nessun bonus)' : ''}</option>`).join('')}</select>
+    <label class="lab">Ogni Prova del discorso di Nicole: euro nel salvadanaio dell'obiettivo grande</label><input type="number" name="speech_euro" min="0" max="100" step="1" value="${s.speech_euro ?? 5}">
     <button class="btn acc wide" style="margin-top:12px">Salva le regole</button>
     <p class="small">I nuovi punti valgono da ora in poi; quelli già guadagnati restano.</p></form>
   ${kids().map(k => `<h2 class="sec">${esc(k.display_name)}</h2>
@@ -343,6 +346,176 @@ function setView() {
     <h3 class="tname" style="margin:14px 0 4px">Obiettivi</h3>${goals(k)}
     <details class="card" ${S.goalOpenFor === k.id ? 'open' : ''}><summary class="tname" style="cursor:pointer">+ Nuovo obiettivo</summary>${goalForm(k)}</details>`).join('')}
   </div>`;
+}
+
+// ---------- Approfondimenti e Prova del discorso (beta, Nicole) ----------
+const DEEP_T = [
+  ['🪶', 'poetico', 'Leopardi, «L\'infinito»', 'Una siepe, un colle, e la mente che vola oltre: cosa c\'è dietro l\'orizzonte?', 'Leopardi L\'infinito spiegazione'],
+  ['🪶', 'poetico', 'Emily Dickinson e la speranza', 'La speranza come un uccellino che canta dentro di noi, anche nella tempesta.', 'Emily Dickinson Hope is the thing with feathers'],
+  ['🪶', 'poetico', 'Gli haiku di Bashō', 'Tre righe, un istante: l\'arte giapponese di fermare il momento.', 'haiku Basho spiegazione'],
+  ['🪶', 'poetico', 'Rilke, «Lettere a un giovane poeta»', 'Amare le domande stesse, anche quando non hanno ancora risposta.', 'Rilke Lettere a un giovane poeta'],
+  ['🪶', 'poetico', 'Szymborska, poesia delle piccole cose', 'Una poetessa premio Nobel che trovava meraviglia nella vita di tutti i giorni.', 'Wislawa Szymborska poesie'],
+  ['🪶', 'poetico', 'Dante, «L\'amor che move il sole»', 'L\'ultimo verso della Commedia: un viaggio che finisce tra le stelle.', 'Dante Paradiso canto XXXIII spiegazione'],
+  ['🪶', 'poetico', 'Alda Merini, la poetessa dei Navigli', 'Fragilità e forza nella vita e nei versi di una donna fuori dal comune.', 'Alda Merini vita e poesie'],
+  ['🌀', 'esistenziale', 'Il mito della caverna di Platone', 'E se quello che vediamo fossero solo ombre sul muro?', 'mito della caverna Platone spiegazione'],
+  ['🌀', 'esistenziale', 'Seneca, «La brevità della vita»', 'La vita non è breve: siamo noi che la sprechiamo. Davvero?', 'Seneca De brevitate vitae spiegazione'],
+  ['🌀', 'esistenziale', 'Camus e il mito di Sisifo', 'Spingere un masso ogni giorno e trovare comunque un senso.', 'Camus mito di Sisifo spiegazione'],
+  ['🌀', 'esistenziale', 'Il Piccolo Principe e la volpe', '«L\'essenziale è invisibile agli occhi»: cosa vuol dire addomesticare?', 'Piccolo Principe volpe significato'],
+  ['🌀', 'esistenziale', 'Viktor Frankl e il senso della vita', 'Uno psichiatra sopravvissuto ai lager e la sua scoperta sul perché vivere.', 'Viktor Frankl senso della vita'],
+  ['🌀', 'esistenziale', 'Marco Aurelio, i «Pensieri»', 'Un imperatore che scriveva a sé stesso come restare calmo.', 'Marco Aurelio Pensieri stoicismo'],
+  ['🌀', 'esistenziale', 'Socrate e «conosci te stesso»', 'Il filosofo che sapeva di non sapere, e perché è un punto di partenza.', 'Socrate conosci te stesso'],
+  ['🕊️', 'spirituale', 'San Francesco, il Cantico delle creature', 'Fratello sole, sorella luna: il primo grande testo in italiano.', 'Cantico delle creature spiegazione'],
+  ['🕊️', 'spirituale', 'Rumi, «La locanda»', 'Ogni emozione è un ospite da accogliere: l\'idea di un poeta persiano.', 'Rumi La locanda poesia'],
+  ['🕊️', 'spirituale', 'Il Buddha e la via di mezzo', 'Né troppo né troppo poco: la scoperta del principe Siddharta.', 'Buddha via di mezzo spiegazione'],
+  ['🕊️', 'spirituale', 'Il Tao e l\'acqua', 'Morbida e paziente, eppure scava la roccia: la saggezza di Lao Tzu.', 'Tao Te Ching acqua'],
+  ['🕊️', 'spirituale', 'Etty Hillesum, un diario di luce', 'Una ragazza che nel buio della guerra trovò una pace profonda.', 'Etty Hillesum diario'],
+  ['🕊️', 'spirituale', 'Il silenzio e la meditazione', 'Perché nelle tradizioni di tutto il mondo il silenzio fa così bene?', 'meditazione silenzio benefici'],
+  ['🕊️', 'spirituale', 'Ildegarda di Bingen', 'Monaca, musicista, scienziata nel Medioevo: una donna straordinaria.', 'Ildegarda di Bingen'],
+  ['🔮', 'mistico', 'Il pallido puntino blu', 'La Terra vista da 6 miliardi di km: cosa ci insegna sentirci piccoli.', 'pallido puntino blu Carl Sagan'],
+  ['🔮', 'mistico', 'I mandala', 'Cerchi colorati creati con pazienza e poi cancellati: perché?', 'mandala significato tibetano'],
+  ['🔮', 'mistico', 'Il labirinto di Chartres', 'Un labirinto in cui non ci si perde: un cammino per pensare.', 'labirinto di Chartres significato'],
+  ['🔮', 'mistico', 'Jung e i simboli dei sogni', 'Cosa raccontano i sogni secondo uno dei padri della psicologia.', 'Jung sogni simboli'],
+  ['🔮', 'mistico', 'Il numero aureo nella natura', 'Girasoli, conchiglie, galassie: una proporzione che ritorna ovunque.', 'sezione aurea natura'],
+  ['🔮', 'mistico', 'L\'aurora boreale nei miti', 'Luci danzanti nel cielo del nord e le storie che i popoli ci hanno visto.', 'aurora boreale miti leggende'],
+  ['🔮', 'mistico', 'Le costellazioni e i loro miti', 'Orione, Cassiopea, le Pleiadi: storie scritte nelle stelle.', 'costellazioni miti greci'],
+];
+const monday = () => { const t = today(); return addD(t, -((new Date(t + 'T12:00Z').getUTCDay() + 6) % 7)); };
+const deepKey = () => 'deep:' + S.me.id;
+function deepLoad() {
+  let d; try { d = JSON.parse(localStorage.getItem(deepKey()) || '{}'); } catch { d = {}; }
+  d.seen = d.seen || []; d.texts = d.texts || {};
+  if (d.week !== monday()) { d.week = monday(); d.slots = [{}, {}]; }
+  return d;
+}
+const deepSave = d => { try { localStorage.setItem(deepKey(), JSON.stringify(d)); } catch { } };
+const deepComps = kid => { const ids = (S.extra || []).filter(c => c.extra === 'deep' && c.member_id === kid.id).map(c => c.id); return S.comps.filter(x => ids.includes(x.chore_id) && x.status !== 'rejected' && x.done_on >= monday()); };
+function deepProps(d, i) {
+  let h = 0; for (const ch of d.week + i) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const pool = DEEP_T.map((_, k) => k).filter(k => !d.seen.includes(k) && !d.slots.some(s => s.i === k));
+  const list = pool.length >= 3 ? pool : DEEP_T.map((_, k) => k), out = [];
+  while (out.length < 3) { const k = list[h % list.length]; if (!out.includes(k)) out.push(k); h = (h * 1103515245 + 12345) >>> 0; }
+  return out;
+}
+const topicOf = sl => sl.own ? ['✍️', 'mio', sl.own, 'Un tema scelto da te.', sl.own] : DEEP_T[sl.i];
+function md(t) {
+  const lines = esc(t).split('\n'); let h = '', depth = -1;
+  const close = to => { while (depth > to) { h += '</li></ul>'; depth--; } };
+  for (const raw of lines) {
+    const line = raw.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'), m = line.match(/^(\s*)[-*•] (.*)$/);
+    if (m) { const lv = Math.floor(m[1].length / 2); if (lv > depth) { while (depth < lv) { h += '<ul>'; depth++; } h += '<li>' + m[2]; } else { close(lv); h += '</li><li>' + m[2]; } continue; }
+    close(-1);
+    if (/^#+ /.test(line)) h += `<h3 class="deep-h">${line.replace(/^#+ /, '')}</h3>`; else if (line.trim()) h += `<p>${line}</p>`;
+  }
+  close(-1); return h;
+}
+function deepSlot(kid, d, i, doneN) {
+  const sl = d.slots[i];
+  if (sl.done || (i < doneN && sl.i == null && !sl.own)) return `<div class="deep-slot done"><div class="deep-n">✓</div><div><div class="tname">${sl.i != null || sl.own ? esc(topicOf(sl)[2]) : 'Approfondimento fatto'}</div>${sl.note ? `<div class="small">«${esc(sl.note)}»</div>` : '<div class="small">Fatto! +10 punti</div>'}</div></div>`;
+  if (sl.i == null && !sl.own) {
+    if (S.dice === i) return `<div class="deep-slot"><div class="dice-roll">🎲</div><div class="small" style="text-align:center">Il dado sta girando…</div></div>`;
+    return `<div class="deep-slot"><div class="small" style="margin-bottom:8px">Scegli tu, oppure lascia fare al caso:</div>
+    <div class="deep-props">${deepProps(d, i).map(k => { const t = DEEP_T[k]; return `<button class="deep-prop th-${t[1]}" data-dpick="${i}:${k}"><span class="deep-emo">${t[0]}</span><b>${esc(t[2])}</b><span class="small">${esc(t[3])}</span></button>`; }).join('')}</div>
+    <div class="deep-acts"><button class="btn acc dice-btn" data-ddice="${i}">🎲 Tira il dado</button></div>
+    <form data-downt="${i}" class="ms-inline"><input name="t" maxlength="120" placeholder="✍️ Oppure proponi tu un tema…"><button class="btn ghost">Ok</button></form></div>`;
+  }
+  const t = topicOf(sl);
+  if (!sl.format) return `<div class="deep-slot"><div class="deep-pick"><span class="deep-emo">${t[0]}</span><div><div class="tname">${esc(t[2])}</div><div class="small">${esc(t[3])}</div></div></div>
+    <div class="small" style="margin:10px 0 6px">Come preferisci scoprirlo?</div>
+    <div class="deep-fmts"><button data-dfmt="${i}:testo">📖<b>Leggere</b><span>5 minuti</span></button><button data-dfmt="${i}:schema">🗺️<b>Schema</b><span>a colpo d'occhio</span></button><button data-dfmt="${i}:video">🎬<b>Video</b><span>da guardare</span></button></div>
+    <button class="del" data-dreset="${i}">Cambia tema</button></div>`;
+  const key = (sl.own || sl.i) + ':' + sl.format, txt = d.texts[key];
+  const content = sl.format === 'video'
+    ? `<a class="btn acc wide" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="https://www.youtube.com/results?search_query=${encodeURIComponent(t[4])}" target="_blank" rel="noopener">🎬 Cerca un video su YouTube</a><p class="small">Scegli tu un video che ti ispira, anche corto. Se trovi qualcosa che non c'entra o non ti piace, passa oltre.</p>`
+    : txt ? `<div class="deep-text ${sl.format}">${md(txt)}</div>` : S.deepBusy === key ? '<div class="deep-text"><div class="bub assistant typing"><i></i><i></i><i></i></div><p class="small">Sto preparando il tuo approfondimento…</p></div>' : `<button class="btn acc wide" data-dgen="${i}">Preparamelo</button>`;
+  return `<div class="deep-slot"><div class="deep-pick"><span class="deep-emo">${t[0]}</span><div><div class="tname">${esc(t[2])}</div><div class="small">${sl.format === 'testo' ? '📖 Da leggere' : sl.format === 'schema' ? '🗺️ Schema' : '🎬 Video'} · <button class="del" style="display:inline;padding:0" data-dfmtx="${i}">cambia</button></div></div></div>
+    ${content}
+    <form data-ddone="${i}" class="deep-done"><label class="lab">Cosa ti ha lasciato? (facoltativo, resta tuo)</label><input name="note" maxlength="300" placeholder="Una parola, una frase…"><label class="small" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" name="share"> Condividi questa frase con mamma e babbo</label><button class="btn acc wide" style="margin-top:8px">✓ Fatto</button></form></div>`;
+}
+const speechChore = kid => (S.extra || []).find(c => c.extra === 'speech' && c.member_id === kid.id);
+const speechMin = kid => { const c = speechChore(kid); return Math.min(3, 1 + (c ? S.comps.filter(x => x.chore_id === c.id && x.status !== 'rejected').length : 0)); };
+function growCards(kid) {
+  const d = deepLoad(), doneN = deepComps(kid).length;
+  const sc = speechChore(kid), ss = sc ? chState(sc) : null;
+  const next = ss && ss.st !== 'todo' ? addD(ss.last.done_on, sc.every_days) : null;
+  return `<h2 class="sec">🌌 Approfondimenti <span class="small nw">${Math.min(doneN, 2)} di 2 questa settimana · +10 pt</span></h2>
+  <div class="card deep">${doneN >= 2 && d.slots.every(x => x.done || x.i == null) ? '<div class="deep-slot done"><div class="deep-n">✨</div><div><div class="tname">Tutti e due fatti!</div><div class="small">Lunedì arrivano nuove proposte.</div></div></div>' : [0, 1].map(i => deepSlot(kid, d, i, doneN)).join('')}</div>
+  ${sc ? `<button class="card spazio-cta speech-cta" data-v="discorso"><span>🎤</span><div><div class="tname">Il mio discorso</div><div class="small">${next ? `Fatto! Il prossimo dal ${dIt(next)}` : `Ogni 15 giorni · ${speechMin(kid)} minut${speechMin(kid) > 1 ? 'i' : 'o'} · +30 pt e un regalo per il tuo obiettivo grande`}</div></div></button>` : ''}`;
+}
+// Prova del discorso
+const SPEECH_HI = m => `Ciao Nicole! 🎤 Ogni 15 giorni facciamo la Prova del discorso: un video corto, solo ${m} minut${m > 1 ? 'i' : 'o'}, in cui parli di una cosa che ti piace. Il video lo vedi solo tu, e decidi tu se mandarlo a mamma e babbo. Ti aiuto io a scegliere l'argomento e a prepararlo, con calma. Per iniziare: c'è una cosa di cui potresti parlare senza fatica? Anche piccola: una canzone, un posto, una serie, un sogno…`;
+const spKey = () => 'discorso:' + S.me.id;
+const spLoad = () => { if (!S.spChat) { try { S.spChat = JSON.parse(localStorage.getItem(spKey()) || '[]'); } catch { S.spChat = []; } } return S.spChat; };
+const spSave = () => { try { localStorage.setItem(spKey(), JSON.stringify(S.spChat.slice(-100))); } catch { } };
+S.rec = { stage: 'idle' };
+function speechView() {
+  const kid = S.me, m = speechMin(kid), msgs = spLoad(), sc = speechChore(kid), ss = sc ? chState(sc) : { st: 'todo' }, r = S.rec;
+  const bub = x => `<div class="bub ${x.role}">${esc(x.content).replace(/\n/g, '<br>')}</div>`;
+  const rec = r.stage === 'live' ? `<div class="rec-box live"><video id="recv" playsinline autoplay muted></video><div class="rec-top"><span class="rec-dot"></span><span id="rect">0:00</span> / ${m}:00</div><button class="btn acc wide" data-recstop="1">⏹ Basta così</button></div>`
+    : r.stage === 'done' ? `<div class="rec-box"><video src="${r.url}" controls playsinline></video>
+      <div class="rec-acts"><button class="btn ghost" data-recredo="1">🔁 Rifai</button><a class="btn ghost" style="display:flex;align-items:center;text-decoration:none" href="${r.url}" download="il-mio-discorso.${r.ext}">💾 Salva sul telefono</a></div>
+      <button class="btn ghost wide" data-recsend="1" ${r.sent ? 'disabled' : ''}>${r.sent ? 'Mandato a mamma e babbo ✓' : '📤 Manda a mamma e babbo (se vuoi)'}</button></div>`
+    : `<div class="rec-box idle"><div class="rec-big">🎥</div><p class="small">Quando sei pronta. Puoi rifarlo tutte le volte che vuoi: conta solo quello che decidi di tenere.</p><button class="btn acc wide" data-recstart="1">🔴 Inizia a registrare</button></div>`;
+  return `<div class="pad speech">
+  <div class="ms-hero sp-hero"><div class="ms-blob"></div><div class="ms-blob b2"></div><h1>Il mio discorso</h1><p>${m} minut${m > 1 ? 'i' : 'o'} · lo vedi solo tu · +30 punti e un regalo per il tuo obiettivo grande</p></div>
+  ${ss.st !== 'todo' ? `<div class="card ms-hi">✓ Fatto! ${ss.st === 'wait' ? 'Mamma e babbo devono solo confermare.' : ''} Il prossimo dal ${dIt(addD(ss.last.done_on, sc.every_days))}. Puoi comunque esercitarti quando vuoi.</div>` : ''}
+  <h2 class="sec">1 · Prepariamolo insieme</h2>
+  <div class="card"><div class="chat" id="chat">${bub({ role: 'assistant', content: SPEECH_HI(m) })}${msgs.map(bub).join('')}${S.chatBusy ? '<div class="bub assistant typing"><i></i><i></i><i></i></div>' : ''}</div>
+  <form data-spask="1" class="sp-form"><textarea name="q" rows="2" maxlength="2000" placeholder="Scrivi qui…" ${S.chatBusy ? 'disabled' : ''}></textarea><button class="btn acc" ${S.chatBusy ? 'disabled' : ''}>Invia</button></form>
+  ${msgs.length ? '<button class="del" data-spclear="1">Ricomincia la preparazione</button>' : ''}</div>
+  <h2 class="sec">🎙️ Allenati a voce</h2>
+  <div class="card iv"><p class="small" style="margin-top:0">Una piccola intervista: tu parli, io ti rispondo a voce e ti faccio una domanda alla volta. Nessuno registra niente.</p>
+  ${(S.ivChat || []).slice(-4).map(bub).join('')}
+  <div class="iv-acts"><button class="btn acc iv-mic ${S.ivState === 'listen' ? 'on' : ''}" data-ivtalk="1" ${S.ivState === 'think' ? 'disabled' : ''}>${S.ivState === 'listen' ? '👂 Ti ascolto… tocca quando hai finito' : S.ivState === 'think' ? '…' : '🎙️ Parla'}</button>${(S.ivChat || []).length ? '<button class="del" data-ivstop="1">Basta così</button>' : ''}</div></div>
+  <h2 class="sec">2 · Registra</h2>${rec}
+  <h2 class="sec">3 · Fatto</h2>
+  <button class="btn acc wide speech-done" data-recdone="1" ${r.stage !== 'done' || ss.st !== 'todo' ? 'disabled' : ''}>✓ Ho fatto il mio discorso</button>
+  <p class="small">A mamma e babbo arriva solo "fatto ✓". Il video lo vedono solo se lo mandi tu.</p>
+  ${S.thoughts.filter(t => t.member_id === S.me.id && t.media_path).slice(0, 5).map(t => `<div class="card" style="margin-top:10px"><div class="small">Mandato il ${new Date(t.created_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</div>${t.reply || t.reply_media_path ? `<div class="tname" style="margin-top:6px">💌 La risposta di mamma e babbo</div>${t.reply ? `<div>${esc(t.reply)}</div>` : ''}${t.reply_media_path ? mediaTag(t.reply_media_path) : ''}` : '<div class="small">Ancora nessuna risposta.</div>'}</div>`).join('')}
+  <button class="btn ghost wide" style="margin-top:12px" data-v="${S.me.id}">← Indietro</button></div>`;
+}
+function ivSay(t) {
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[*_#]/g, '')); u.lang = 'it-IT'; u.rate = 1; const v = speechSynthesis.getVoices().find(v => /^it/i.test(v.lang)); if (v) u.voice = v; speechSynthesis.speak(u); } catch { }
+}
+function ivTalk() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { toast('Su questo telefono il microfono a voce non va: usa la chat qui sopra'); return; }
+  if (S.ivState === 'listen') { S.ivRec?.stop(); return; }
+  try { speechSynthesis.cancel(); } catch { }
+  const r = new SR(); r.lang = 'it-IT'; r.interimResults = false; r.continuous = true; let said = '';
+  r.onresult = e => { for (let k = e.resultIndex; k < e.results.length; k++) if (e.results[k].isFinal) said += ' ' + e.results[k][0].transcript; };
+  r.onerror = e => { if (e.error === 'not-allowed') toast('Serve il permesso del microfono'); };
+  r.onend = async () => {
+    S.ivRec = null; said = said.trim();
+    if (!said) { S.ivState = null; render(); return; }
+    S.ivChat = [...(S.ivChat || []), { role: 'user', content: said }]; S.ivState = 'think'; render();
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      const res = await fetch(URL_ + '/functions/v1/ask', { method: 'POST', headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'interview', minutes: speechMin(S.me), messages: [...spLoad(), ...S.ivChat].slice(-30) }) });
+      const j = await res.json().catch(() => ({}));
+      if (j.text) { S.ivChat.push({ role: 'assistant', content: j.text }); ivSay(j.text); }
+      else toast(j.error === 'manca_chiave' ? 'Manca ancora la chiave di Claude: la mette babbo nei segreti di Supabase' : (j.error || 'Non riesco a rispondere, riprova'));
+    } catch { toast('Connessione assente, riprova'); }
+    S.ivState = null; render();
+  };
+  S.ivRec = r; S.ivState = 'listen'; r.start(); render();
+}
+function recAttach() { const v = document.getElementById('recv'); if (v && S.rec.stream && v.srcObject !== S.rec.stream) v.srcObject = S.rec.stream; }
+async function recStart() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: true });
+    const type = ['video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+    const mr = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 700000 } : {}), chunks = [];
+    mr.ondataavailable = e => e.data.size && chunks.push(e.data);
+    mr.onstop = () => {
+      stream.getTracks().forEach(t => t.stop()); clearInterval(S.rec.tick);
+      const blob = new Blob(chunks, { type: mr.mimeType || type || 'video/webm' });
+      if (S.rec.url) URL.revokeObjectURL(S.rec.url);
+      S.rec = { stage: 'done', blob, url: URL.createObjectURL(blob), ext: /mp4/.test(blob.type) ? 'mp4' : 'webm' }; render();
+    };
+    const max = speechMin(S.me) * 60 + 30, t0 = Date.now();
+    S.rec = { stage: 'live', stream, mr, t0 }; mr.start(1000); render();
+    S.rec.tick = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000), el = document.getElementById('rect'); if (el) el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if (s >= max) mr.stop(); }, 500);
+  } catch (e) { toast('Non riesco ad aprire la fotocamera: controlla i permessi'); S.rec = { stage: 'idle' }; render(); }
 }
 
 // ---------- My Space (beta): bacheca personale di Nicole, solo sul suo telefono ----------
@@ -416,8 +589,8 @@ function spazioView() {
 function parBeta() {
   const who = id => S.members.find(m => m.id === id);
   const talks = S.talks.map(t => `<div class="talk"><span>🙋</span><div><div class="tname">${esc(who(t.member_id)?.display_name)} vorrebbe parlarvi</div><div class="small">${new Date(t.created_at).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' })} · non vedete la chat, cercatela voi con calma</div></div><button class="btn acc" data-talkseen="${t.id}">Visto</button></div>`).join('');
-  const th = S.thoughts.filter(t => who(t.member_id)?.role === 'child').slice(0, 10).map(t => `<div class="appr" style="grid-template-columns:minmax(0,1fr)"><div><div class="small">${esc(who(t.member_id)?.display_name)} · ${new Date(t.created_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</div><div>${esc(t.body)}</div>
-    ${t.reply ? `<div class="small" style="margin-top:6px">Risposta: ${esc(t.reply)}</div>` : `<form data-reply="${t.id}" style="margin-top:6px"><textarea name="r" rows="2" maxlength="4000" placeholder="Rispondi…"></textarea><button class="btn acc" style="margin-top:6px">Rispondi</button></form>`}</div></div>`).join('');
+  const th = S.thoughts.filter(t => who(t.member_id)?.role === 'child').slice(0, 10).map(t => `<div class="appr" style="grid-template-columns:minmax(0,1fr)"><div><div class="small">${esc(who(t.member_id)?.display_name)} · ${new Date(t.created_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</div><div>${esc(t.body)}</div>${t.media_path ? mediaTag(t.media_path) : ''}
+    ${t.reply || t.reply_media_path ? `<div class="small" style="margin-top:6px">Risposta: ${esc(t.reply || '')}</div>${t.reply_media_path ? mediaTag(t.reply_media_path) : ''}` : `<form data-reply="${t.id}" style="margin-top:6px"><textarea name="r" rows="2" maxlength="4000" placeholder="Rispondi…"></textarea>${t.media_path ? '<label class="btn ghost" style="display:inline-flex;align-items:center;margin-top:6px">🎥🎙️ Rispondi con video o vocale<input type="file" name="m" accept="video/*,audio/*" hidden data-replyfile="1"></label> <span class="small" data-replyname></span>' : ''}<button class="btn acc" style="margin-top:6px">Rispondi</button></form>`}</div></div>`).join('');
   return { talks, html: `<h2 class="sec">🧪 Beta: Ask me di Nicole</h2><div class="card">
     <p class="small" style="margin-top:0">Chat privata con un'intelligenza artificiale che l'ascolta su scuola, amicizie, ansia e scelte. Non è uno psicologo: la invita a parlarne con voi e, se c'è un pericolo, le dà Telefono Azzurro 19696 e il 112. Voi non leggete la chat: vedete solo i pensieri che sceglie di condividere e l'avviso "Ho bisogno di parlarvi".</p>
     <p class="small">${S.set?.ask_for_teen ? 'È attivo sulla schermata di Nicole: è lei che scrive, l\'assistente risponde come un amico.' : 'Non ancora attivo per Nicole.'}</p>
@@ -427,7 +600,7 @@ function parBeta() {
 function parView() {
   const pend = S.comps.filter(x => x.status === 'pending');
   const name = id => S.members.find(m => m.id === id);
-  const chore = id => S.chores.find(c => c.id === id);
+  const chore = id => S.chores.find(c => c.id === id) || (S.extra || []).find(c => c.id === id);
   const pairBox = k => S.pair && S.pair.member === k.id ? `<div class="qr">${S.pair.img}<div class="small">${k.role==='parent'?'Sull\'altro dispositivo apri l\'app e scrivi il codice in basso, oppure inquadra il QR:':'Inquadra con la fotocamera del telefono di '+esc(k.display_name)+', oppure apri l\'app sul suo telefono e scrivi il codice:'}</div><div class="code">${S.pair.code}</div><div class="small">Vale 15 minuti, una volta sola.</div></div>` : '';
   const ap = pend.length ? pend.map(x => {
     const k = name(x.member_id), c = chore(x.chore_id), little = isLittle(k);
@@ -485,14 +658,26 @@ function render() {
   else if (S.view === 'set') body = setView();
   else if (S.view === 'spazio') body = spazioView();
   else if (S.view === 'myspace') body = myspaceView();
+  else if (S.view === 'discorso') body = speechView();
   else { const k = viewing() || S.me; body = (parent ? `<p class="peek">Stai vedendo lo schermo di ${esc(k.display_name)}. Se segni qualcosa da qui, vale come già approvato.</p>` : '') + (isLittle(k) ? kidView(k) : teenView(k)); }
   $('#main').innerHTML = bar + body;
-  if (S.view === 'spazio') { const c = document.getElementById('chat'); if (c) c.scrollTop = c.scrollHeight; }
-  document.body.style.background = (S.view !== 'par' && S.view !== 'set' && S.view !== 'spazio' && S.view !== 'myspace' && isLittle(viewing() || S.me)) ? '#fff6d6' : '';
+  if (S.view === 'spazio' || S.view === 'discorso') { const c = document.getElementById('chat'); if (c) c.scrollTop = c.scrollHeight; }
+  if (S.view === 'discorso') recAttach();
+  document.body.style.background = (S.view !== 'par' && S.view !== 'set' && S.view !== 'spazio' && S.view !== 'myspace' && S.view !== 'discorso' && isLittle(viewing() || S.me)) ? '#fff6d6' : '';
   loadPhotos();
 }
 
+const mediaTag = p => { const u = S.mediaUrls?.[p]; if (!u) return '<div class="small">Video in caricamento…</div>'; return /\.(m4a|mp3|aac|ogg|wav)$|audio/.test(p) ? `<audio controls src="${u}"></audio>` : `<video controls playsinline src="${u}" class="th-video"></video>`; };
+async function loadMedia() {
+  S.mediaUrls = S.mediaUrls || {}; S.mediaTried = S.mediaTried || new Set();
+  const need = S.thoughts.flatMap(t => [t.media_path, t.reply_media_path]).filter(x => x && !S.mediaUrls[x] && !S.mediaTried.has(x));
+  if (!need.length) return; need.forEach(x => S.mediaTried.add(x));
+  const { data } = await sb.storage.from('discorsi').createSignedUrls(need, 3600);
+  (data || []).forEach(d => { if (d.signedUrl) S.mediaUrls[d.path] = d.signedUrl; });
+  if (data?.length) render();
+}
 async function loadPhotos() {
+  if (FULL) loadMedia();
   const need = [...S.comps.filter(x => x.status === 'pending' && x.photo_path), ...S.wishes.filter(w => w.photo_path && w.status !== 'no')].map(x => x.photo_path).filter(x => !S.photoUrls[x] && !S.photoTried?.has(x));
   (S.photoTried = S.photoTried || new Set()); need.forEach(x => S.photoTried.add(x));
   if (!need.length) return;
@@ -550,6 +735,8 @@ document.addEventListener('click', async e => {
     const { error } = await sb.from('completions').update({ status: d.ok ? 'approved' : 'rejected' }).eq('id', id);
     if (error) { toast('Non salvato, riprova'); return; }
     const x = S.comps.find(c => c.id === id), k = S.members.find(m => m.id === x?.member_id);
+    const xc = (S.extra || []).find(c => c.id === x?.chore_id), eu = +(S.set?.speech_euro ?? 5), lg = S.goals.find(g => g.member_id === k?.id && g.kind === 'long');
+    if (d.ok && xc?.extra === 'speech' && eu > 0 && lg) { const { error: se } = await sb.from('savings').insert({ family_id: lg.family_id, goal_id: lg.id, member_id: lg.member_id, amount: eu, source: 'genitori', note: 'Prova del discorso', created_by: S.me.id }); toast(se ? 'Punti dati, ma il salvadanaio non si è aggiornato' : `+${x?.points} punti e ${eur(eu)} in «${lg.title}»`); await refresh(); return; }
     toast(d.ok ? `+${x?.points} ${isLittle(k) ? 'stelline nel barattolo di' : 'punti a'} ${k?.display_name}` : 'Rimandata: torna da fare');
     await refresh(); return;
   }
@@ -607,6 +794,53 @@ document.addEventListener('click', async e => {
   }
   if (d.talkseen) { await sb.from('talk_requests').update({ seen_at: new Date().toISOString(), seen_by: S.me.id }).eq('id', d.talkseen); await refresh(); return; }
   if (d.chip) { const f = document.querySelector('form[data-ask]'); if (f) { f.q.value = d.chip; f.q.focus(); f.q.setSelectionRange(d.chip.length, d.chip.length); } return; }
+  if (d.dpick || d.ddice || d.dfmt || d.dfmtx || d.dreset || d.dgen) {
+    const dd = deepLoad();
+    if (d.dpick) { const [i, k] = d.dpick.split(':').map(Number); dd.slots[i] = { i: k }; }
+    if (d.ddice) { const i = +d.ddice; S.dice = i; render(); await new Promise(r => setTimeout(r, 1100)); const pool = DEEP_T.map((_, k) => k).filter(k => !dd.seen.includes(k) && !dd.slots.some(s => s.i === k)); const list = pool.length ? pool : DEEP_T.map((_, k) => k); dd.slots[i] = { i: list[Math.floor(Math.random() * list.length)] }; S.dice = null; party('🎲 ' + DEEP_T[dd.slots[i].i][2]); }
+    if (d.dfmt) { const [i, f] = d.dfmt.split(':'); dd.slots[+i].format = f; }
+    if (d.dfmtx) dd.slots[+d.dfmtx].format = null;
+    if (d.dreset) dd.slots[+d.dreset] = {};
+    deepSave(dd); render();
+    if (d.dgen || (d.dfmt && !d.dfmt.endsWith('video'))) {
+      const i = +(d.dgen || d.dfmt.split(':')[0]), sl = dd.slots[i], key = (sl.own || sl.i) + ':' + sl.format;
+      if (dd.texts[key] || S.deepBusy) return;
+      S.deepBusy = key; render();
+      try {
+        const { data: { session } } = await sb.auth.getSession(), t = topicOf(sl);
+        const r = await fetch(URL_ + '/functions/v1/ask', { method: 'POST', headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'deep', topic: t[2] + (sl.own ? '' : ' (' + t[3] + ')'), format: sl.format }) });
+        const j = await r.json().catch(() => ({}));
+        if (j.text) { const d2 = deepLoad(); d2.texts[key] = j.text; deepSave(d2); }
+        else toast(j.error === 'manca_chiave' ? 'Manca ancora la chiave di Claude: la mette babbo nei segreti di Supabase' : (j.error || 'Non riesco, riprova'));
+      } catch { toast('Connessione assente, riprova'); }
+      S.deepBusy = null; render();
+    }
+    return;
+  }
+  if (d.ivtalk) { ivTalk(); return; }
+  if (d.ivstop) { try { speechSynthesis.cancel(); S.ivRec?.abort(); } catch { } S.ivChat = []; S.ivState = null; render(); return; }
+  if (d.recstart) { await recStart(); return; }
+  if (d.recstop) { S.rec.mr?.state === 'recording' && S.rec.mr.stop(); return; }
+  if (d.recredo) { if (S.rec.url) URL.revokeObjectURL(S.rec.url); S.rec = { stage: 'idle' }; render(); return; }
+  if (d.recsend) {
+    if (!S.rec.blob || S.rec.sent) return;
+    if (S.rec.blob.size > 50 * 1024 * 1024) { toast('Il video è troppo lungo per mandarlo: prova più corto'); return; }
+    if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Tocca ancora per mandarlo a mamma e babbo'; return; }
+    el.disabled = true; el.textContent = 'Invio in corso…';
+    const path = `${S.me.id}/${crypto.randomUUID()}.${S.rec.ext}`;
+    const up = await sb.storage.from('discorsi').upload(path, S.rec.blob, { contentType: S.rec.blob.type.split(';')[0] });
+    if (up.error) { toast('Invio non riuscito, riprova'); render(); return; }
+    const { error } = await sb.from('shared_thoughts').insert({ family_id: S.me.family_id, member_id: S.me.id, body: '🎤 Il mio discorso', media_path: path });
+    if (error) { toast('Invio non riuscito, riprova'); render(); return; }
+    S.rec.sent = true; toast('Mandato a mamma e babbo'); render(); return;
+  }
+  if (d.recdone) {
+    const c = speechChore(S.me); if (!c || S.rec.stage !== 'done') return;
+    const { error } = await sb.from('completions').insert({ chore_id: c.id, member_id: S.me.id });
+    if (error) { toast(/Già segnata/.test(error.message) ? 'Già segnato oggi' : 'Non salvato, riprova'); return; }
+    party('🎤 Bravissima!'); await refresh(); return;
+  }
+  if (d.spclear) { if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Tocca ancora per ricominciare'; return; } S.spChat = []; spSave(); render(); return; }
   if (d.mstheme || d.msmood || d.msdream || d.msdel || d.mslater) {
     const m = msLoad();
     if (d.mslater) localStorage.setItem(msKey() + ':later', today());
@@ -640,6 +874,7 @@ document.addEventListener('change', async e => {
   if (d.ck) { const [id, i] = d.ck.split(':'); (S.checks[id] = S.checks[id] || [])[+i] = e.target.checked; render(); }
   if (d.self) { S.self[d.self] = e.target.checked; render(); }
   if (d.ph) { const f = e.target.files?.[0]; if (f) { const blob = await shrink(f); S.photos[d.ph] = { blob, url: URL.createObjectURL(blob) }; render(); } }
+  if (d.replyfile) { const n = e.target.closest('form').querySelector('[data-replyname]'); if (n) n.textContent = e.target.files?.[0]?.name || ''; }
   if (d.wph) { const f = e.target.files?.[0]; if (f) await addWishPic(S.members.find(m => m.id === d.wph), await shrink(f), 'Desiderio con foto'); }
   if (d.grule) { if (d.grule === 'new') { S.goalRule = e.target.value; S.goalOpenFor = e.target.closest('form').dataset.goaladd; } else { const g = S.goals.find(x => x.id === d.grule); g._rule = e.target.value; S.edit = g.id; } render(); }
   if (d.gkind) { S.goalKind = e.target.value; S.goalOpenFor = e.target.closest('form').dataset.goaladd; render(); }
@@ -666,6 +901,31 @@ document.addEventListener('submit', async e => {
     else if (d.ms === 'note') m.notes.push({ id, text, d: new Date().toISOString() });
     if (msSave(m)) { if (d.ms === 'note') toast('Salvato, solo per te'); else party(d.ms === 'love' ? '💛' : '🌙'); } render(); return;
   }
+  if (d.downt) { const t = (fd.get('t') || '').trim(); if (!t) return; const dd = deepLoad(); dd.slots[+d.downt] = { own: t.slice(0, 120) }; deepSave(dd); render(); return; }
+  if (d.ddone) {
+    const i = +d.ddone, dd = deepLoad(), sl = dd.slots[i], kid = S.me;
+    if (deepComps(kid).length >= 2) { toast('Questa settimana li hai già fatti tutti e due'); return; }
+    const c = (S.extra || []).filter(x => x.extra === 'deep' && x.member_id === kid.id).find(x => !S.comps.some(y => y.chore_id === x.id && y.done_on === today() && y.status !== 'rejected'));
+    if (!c) { toast('Per oggi basta così: il secondo domani 🙂'); return; }
+    const { error } = await sb.from('completions').insert({ chore_id: c.id, member_id: kid.id });
+    if (error) { toast('Non salvato, riprova'); return; }
+    const note = (fd.get('note') || '').trim().slice(0, 300);
+    sl.done = true; sl.note = note; if (sl.i != null) dd.seen.push(sl.i); deepSave(dd);
+    if (note && fd.get('share')) await sb.from('shared_thoughts').insert({ family_id: kid.family_id, member_id: kid.id, body: `🌌 ${topicOf(sl)[2]}: ${note}` });
+    party('🌌 +10'); await refresh(); return;
+  }
+  if (d.spask) {
+    const q = (fd.get('q') || '').trim(); if (!q || S.chatBusy) return;
+    const msgs = spLoad(); msgs.push({ role: 'user', content: q }); spSave(); S.chatBusy = true; render();
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      const r = await fetch(URL_ + '/functions/v1/ask', { method: 'POST', headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'speech', minutes: speechMin(S.me), messages: [{ role: 'assistant', content: SPEECH_HI(speechMin(S.me)) }, ...msgs] }) });
+      const j = await r.json().catch(() => ({}));
+      if (j.text) { msgs.push({ role: 'assistant', content: j.text }); spSave(); }
+      else toast(j.error === 'manca_chiave' ? 'Manca ancora la chiave di Claude: la mette babbo nei segreti di Supabase' : (j.error || 'Non riesco a rispondere, riprova'));
+    } catch { toast('Connessione assente, riprova'); }
+    S.chatBusy = false; render(); return;
+  }
   const btn = f.querySelector('button:not([type=button])'); if (btn) btn.disabled = true;
   let error = null, ok = '';
   if (d.add) {
@@ -675,7 +935,7 @@ document.addEventListener('submit', async e => {
     const c = S.chores.find(x => x.id === d.chore), k = S.members.find(m => m.id === c.member_id);
     ({ error } = await sb.from('chores').update(choreRow(k, fd)).eq('id', c.id)); ok = 'Mansione salvata'; if (!error) S.edit = null;
   } else if (d.rules) {
-    ({ error } = await sb.from('family_settings').update({ phone_points: num(fd.get('phone_points'), 0, 200), phone_homework_points: num(fd.get('phone_homework_points'), 0, 200), argo_homework_points: num(fd.get('argo_homework_points'), 0, 200), spontaneous_multiplier: num(fd.get('spontaneous_multiplier'), 1, 3), updated_at: new Date().toISOString() }).eq('family_id', S.me.family_id)); ok = 'Regole salvate';
+    ({ error } = await sb.from('family_settings').update({ phone_points: num(fd.get('phone_points'), 0, 200), phone_homework_points: num(fd.get('phone_homework_points'), 0, 200), argo_homework_points: num(fd.get('argo_homework_points'), 0, 200), spontaneous_multiplier: num(fd.get('spontaneous_multiplier'), 1, 3), speech_euro: num(fd.get('speech_euro'), 0, 100), updated_at: new Date().toISOString() }).eq('family_id', S.me.family_id)); ok = 'Regole salvate';
   } else if (d.wish) {
     const k = S.members.find(m => m.id === d.wish), link = (fd.get('link') || '').trim();
     ({ error } = await sb.from('wishes').insert({ family_id: k.family_id, member_id: k.id, title: fd.get('title').trim(), link: /^https?:\/\//i.test(link) ? link : null })); ok = 'Desiderio aggiunto: ora mamma e babbo decidono il prezzo';
@@ -696,7 +956,15 @@ document.addEventListener('submit', async e => {
     if (src === 'figlia' && +g.parent_euro_per_10) rows.push({ ...rows[0], amount: Math.round(amount * g.parent_euro_per_10 / 10 * 100) / 100, source: 'genitori', note: 'contributo per i suoi ' + eur(amount) });
     ({ error } = await sb.from('savings').insert(rows)); ok = 'Aggiunto al salvadanaio'; S.edit = g.id;
   } else if (d.reply) {
-    ({ error } = await sb.from('shared_thoughts').update({ reply: (fd.get('r') || '').trim().slice(0, 4000), replied_by: S.me.id, replied_at: new Date().toISOString() }).eq('id', d.reply)); ok = 'Risposta inviata';
+    const file = fd.get('m'); let reply_media_path = null;
+    if (file && file.size) {
+      if (file.size > 50 * 1024 * 1024) { toast('File troppo grande: massimo 50 MB, prova più corto'); if (btn) btn.disabled = false; return; }
+      const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().slice(0, 5);
+      reply_media_path = `${S.me.id}/${crypto.randomUUID()}.${ext}`;
+      const up = await sb.storage.from('discorsi').upload(reply_media_path, file, { contentType: file.type || 'video/mp4' });
+      if (up.error) { toast('Invio del video non riuscito'); if (btn) btn.disabled = false; return; }
+    }
+    ({ error } = await sb.from('shared_thoughts').update({ reply_media_path, reply: (fd.get('r') || '').trim().slice(0, 4000), replied_by: S.me.id, replied_at: new Date().toISOString() }).eq('id', d.reply)); ok = 'Risposta inviata';
   } else if (d.ask) {
     const q = (fd.get('q') || '').trim(); if (!q || S.chatBusy) { if (btn) btn.disabled = false; return; }
     S.chat.push({ role: 'user', content: q }); chatSave(); S.chatBusy = true; render();
