@@ -169,9 +169,10 @@ function teenView(kid) {
   ${registro(kid, S.me.role === 'parent')}
   ${goalCards(kid)}
   ${teenWishes(kid, p)}
-  ${FULL && (S.set?.ask_for_teen || pv) && mine ? `${pv ? '<p class="peek" style="margin-top:18px">👀 Anteprima delle novità come le vede Nicole. Quello che provate qui resta su questo telefono: le sue chat e il suo My Space sono solo sul suo telefono e non si vedono mai.</p>' : ''}` +  `<button class="card spazio-cta" data-v="spazio"><span>💬</span><div><div class="tname">Ask me</div><div class="small">Chiedimi quello che vuoi. Privato: mamma e babbo non leggono nulla</div></div></button>` : ''}
+  ${FULL && pv ? `<p class="peek" style="margin-top:18px">👀 Anteprima delle novità di Nicole: voi le vedete tutte, lei solo quelle accese (${FEATS.filter(([k]) => S.set?.[k]).map(f => f[1]).join(', ') || 'per ora nessuna'}). Quello che provate qui resta su questo telefono: le sue chat e il suo My Space sono solo sul suo telefono e non si vedono mai. Le accendete e spegnete nella sezione Genitori.</p>` : ''}
+  ${FULL && featOn('ask_for_teen') && mine ? `<button class="card spazio-cta" data-v="spazio"><span>💬</span><div><div class="tname">Ask me</div><div class="small">Chiedimi quello che vuoi. Privato: mamma e babbo non leggono nulla</div></div></button>` : ''}
   ${FULL && mine ? growCards(kid) : ''}
-  ${FULL && mine ? `<button class="card spazio-cta ms-cta" data-v="myspace"><span>✨</span><div><div class="tname">My Space</div><div class="small">${msEmpty(msLoad()) ? 'Uno spazio tutto tuo, da riempire quando vuoi' : 'Il tuo angolo personale'}</div></div></button>` : ''}</div>`;
+  ${FULL && mine && featOn('myspace_on') ? `<button class="card spazio-cta ms-cta" data-v="myspace"><span>✨</span><div><div class="tname">My Space</div><div class="small">${msEmpty(msLoad()) ? 'Uno spazio tutto tuo, da riempire quando vuoi' : 'Il tuo angolo personale'}</div></div></button>` : ''}</div>`;
 }
 
 // ---------- desideri ----------
@@ -435,13 +436,16 @@ function deepSlot(kid, d, i, doneN) {
 const spKid = () => S.me.role === 'parent' ? (S.members.find(x => x.id === S.pvKid) || S.me) : S.me;
 const speechChore = kid => (S.extra || []).find(c => c.extra === 'speech' && c.member_id === kid.id);
 const speechMin = kid => { const c = speechChore(kid); return Math.min(3, 1 + (c ? S.comps.filter(x => x.chore_id === c.id && x.status !== 'rejected').length : 0)); };
+const featOn = k => S.set?.[k] || S.me.role === 'parent';
+const FEATS = [['ask_for_teen', '💬 Ask me', 'chat privata con l\'assistente'], ['myspace_on', '✨ My Space', 'la sua bacheca personale'], ['deep_on', '🌌 Approfondimenti', '2 a settimana, 10 punti'], ['speech_on', '🎤 Il mio discorso', 'ogni 15 giorni, 30 punti']];
 function growCards(kid) {
   const d = deepLoad(), doneN = deepComps(kid).length;
   const sc = speechChore(kid), ss = sc ? chState(sc) : null;
   const next = ss && ss.st !== 'todo' ? addD(ss.last.done_on, sc.every_days) : null;
-  return `<h2 class="sec">🌌 Approfondimenti <span class="small nw">${Math.min(doneN, 2)} di 2 questa settimana · +10 pt</span></h2>
+  return `${featOn('deep_on') ? `<h2 class="sec">🌌 Approfondimenti <span class="small nw">${Math.min(doneN, 2)} di 2 questa settimana · +10 pt</span></h2>
   <div class="card deep">${doneN >= 2 && d.slots.every(x => x.done || x.i == null) ? '<div class="deep-slot done"><div class="deep-n">✨</div><div><div class="tname">Tutti e due fatti!</div><div class="small">Lunedì arrivano nuove proposte.</div></div></div>' : [0, 1].map(i => deepSlot(kid, d, i, doneN)).join('')}</div>
-  ${sc ? `<button class="card spazio-cta speech-cta" data-v="discorso"><span>🎤</span><div><div class="tname">Il mio discorso</div><div class="small">${next ? `Fatto! Il prossimo dal ${dIt(next)}` : `Ogni 15 giorni · ${speechMin(kid)} minut${speechMin(kid) > 1 ? 'i' : 'o'} · +30 pt e un regalo per il tuo obiettivo grande`}</div></div></button>` : ''}`;
+` : ''}
+  ${sc && featOn('speech_on') ? `<button class="card spazio-cta speech-cta" data-v="discorso"><span>🎤</span><div><div class="tname">Il mio discorso</div><div class="small">${next ? `Fatto! Il prossimo dal ${dIt(next)}` : `Ogni 15 giorni · ${speechMin(kid)} minut${speechMin(kid) > 1 ? 'i' : 'o'} · +30 pt e un regalo per il tuo obiettivo grande`}</div></div></button>` : ''}`;
 }
 // Prova del discorso
 const SPEECH_HI = m => `Ciao Nicole! 🎤 Ogni 15 giorni facciamo la Prova del discorso: un video corto, solo ${m} minut${m > 1 ? 'i' : 'o'}, in cui parli di una cosa che ti piace. Il video lo vedi solo tu, e decidi tu se mandarlo a mamma e babbo. Ti aiuto io a scegliere l'argomento e a prepararlo, con calma. Per iniziare: c'è una cosa di cui potresti parlare senza fatica? Anche piccola: una canzone, un posto, una serie, un sogno…`;
@@ -593,9 +597,10 @@ function parBeta() {
   const talks = S.talks.map(t => `<div class="talk"><span>🙋</span><div><div class="tname">${esc(who(t.member_id)?.display_name)} vorrebbe parlarvi</div><div class="small">${new Date(t.created_at).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' })} · non vedete la chat, cercatela voi con calma</div></div><button class="btn acc" data-talkseen="${t.id}">Visto</button></div>`).join('');
   const th = S.thoughts.filter(t => who(t.member_id)?.role === 'child').slice(0, 10).map(t => `<div class="appr" style="grid-template-columns:minmax(0,1fr)"><div><div class="small">${esc(who(t.member_id)?.display_name)} · ${new Date(t.created_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</div><div>${esc(t.body)}</div>${t.media_path ? mediaTag(t.media_path) : ''}
     ${t.reply || t.reply_media_path ? `<div class="small" style="margin-top:6px">Risposta: ${esc(t.reply || '')}</div>${t.reply_media_path ? mediaTag(t.reply_media_path) : ''}` : `<form data-reply="${t.id}" style="margin-top:6px"><textarea name="r" rows="2" maxlength="4000" placeholder="Rispondi…"></textarea>${t.media_path ? '<label class="btn ghost" style="display:inline-flex;align-items:center;margin-top:6px">🎥🎙️ Rispondi con video o vocale<input type="file" name="m" accept="video/*,audio/*" hidden data-replyfile="1"></label> <span class="small" data-replyname></span>' : ''}<button class="btn acc" style="margin-top:6px">Rispondi</button></form>`}</div></div>`).join('');
-  return { talks, html: `<h2 class="sec">🧪 Beta: Ask me di Nicole</h2><div class="card">
+  return { talks, html: `<h2 class="sec">🧪 Beta: le funzioni di Nicole</h2><div class="card">
     <p class="small" style="margin-top:0">Chat privata con un'intelligenza artificiale che l'ascolta su scuola, amicizie, ansia e scelte. Non è uno psicologo: la invita a parlarne con voi e, se c'è un pericolo, le dà Telefono Azzurro 19696 e il 112. Voi non leggete la chat: vedete solo i pensieri che sceglie di condividere e l'avviso "Ho bisogno di parlarvi".</p>
-    <p class="small">${S.set?.ask_for_teen ? 'È attivo sulla schermata di Nicole: è lei che scrive, l\'assistente risponde come un amico.' : 'Non ancora attivo per Nicole.'}</p>
+    <div class="feats">${FEATS.map(([k, n, d]) => `<label class="feat"><span><b>${n}</b><span class="small">${d}</span></span><input type="checkbox" class="sw" data-feat="${k}" ${S.set?.[k] ? 'checked' : ''}></label>`).join('')}</div>
+    <p class="small">Partono spente: voi le provate in anteprima sulla schermata di Nicole, e lei le vede solo quando le accendete. Spegnere non cancella niente.</p>
     ${th ? `<h3 class="tname" style="margin:14px 0 4px">Pensieri condivisi</h3>${th}` : ''}</div>` };
 }
 
@@ -877,6 +882,7 @@ document.addEventListener('change', async e => {
   if (d.ck) { const [id, i] = d.ck.split(':'); (S.checks[id] = S.checks[id] || [])[+i] = e.target.checked; render(); }
   if (d.self) { S.self[d.self] = e.target.checked; render(); }
   if (d.ph) { const f = e.target.files?.[0]; if (f) { const blob = await shrink(f); S.photos[d.ph] = { blob, url: URL.createObjectURL(blob) }; render(); } }
+  if (d.feat) { const v = e.target.checked; const { error } = await sb.from('family_settings').update({ [d.feat]: v }).eq('family_id', S.me.family_id); if (error) { toast('Non salvato, riprova'); e.target.checked = !v; return; } S.set[d.feat] = v; toast(v ? 'Acceso per Nicole' : 'Spento per Nicole'); render(); return; }
   if (d.replyfile) { const n = e.target.closest('form').querySelector('[data-replyname]'); if (n) n.textContent = e.target.files?.[0]?.name || ''; }
   if (d.wph) { const f = e.target.files?.[0]; if (f) await addWishPic(S.members.find(m => m.id === d.wph), await shrink(f), 'Desiderio con foto'); }
   if (d.grule) { if (d.grule === 'new') { S.goalRule = e.target.value; S.goalOpenFor = e.target.closest('form').dataset.goaladd; } else { const g = S.goals.find(x => x.id === d.grule); g._rule = e.target.value; S.edit = g.id; } render(); }
