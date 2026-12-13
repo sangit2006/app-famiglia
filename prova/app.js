@@ -129,6 +129,7 @@ function kidView(kid) {
 
 const emo = c => c.source_key ? '📚' : /camera|letto/i.test(c.title) ? '🛏️' : /bagno/i.test(c.title) ? '🛁' : /denti/i.test(c.title) ? '🪥' : /lavastov|piatti|tavol|apparecch/i.test(c.title) ? '🍽️' : /studi/i.test(c.title) ? '📖' : /duolingo|ingles|lingu/i.test(c.title) ? '🦉' : /lavatric|panni|vestit/i.test(c.title) ? '👕' : /spesa/i.test(c.title) ? '🛒' : /macchina|auto/i.test(c.title) ? '🚗' : '✨';
 function teenView(kid) {
+  const pv = S.me.role === 'parent'; if (pv) S.pvKid = kid.id; const mine = S.me.id === kid.id || pv;
   const p = S.pts[kid.id] || { points: 0, pending: 0, week_points: 0 };
   const lvl = Math.max(1, Math.floor(p.points / 100) + 1), xp = Math.max(0, p.points % 100), C = 2 * Math.PI * 40;
   const fresh = (c, s) => {
@@ -168,9 +169,9 @@ function teenView(kid) {
   ${registro(kid, S.me.role === 'parent')}
   ${goalCards(kid)}
   ${teenWishes(kid, p)}
-  ${FULL && S.set?.ask_for_teen && S.me.id === kid.id ? `<button class="card spazio-cta" data-v="spazio"><span>💬</span><div><div class="tname">Ask me</div><div class="small">Chiedimi quello che vuoi. Privato: mamma e babbo non leggono nulla</div></div></button>` : ''}
-  ${FULL && S.me.id === kid.id ? growCards(kid) : ''}
-  ${FULL && S.me.id === kid.id ? `<button class="card spazio-cta ms-cta" data-v="myspace"><span>✨</span><div><div class="tname">My Space</div><div class="small">${msEmpty(msLoad()) ? 'Uno spazio tutto tuo, da riempire quando vuoi' : 'Il tuo angolo personale'}</div></div></button>` : ''}</div>`;
+  ${FULL && (S.set?.ask_for_teen || pv) && mine ? `${pv ? '<p class="peek" style="margin-top:18px">👀 Anteprima delle novità come le vede Nicole. Quello che provate qui resta su questo telefono: le sue chat e il suo My Space sono solo sul suo telefono e non si vedono mai.</p>' : ''}` +  `<button class="card spazio-cta" data-v="spazio"><span>💬</span><div><div class="tname">Ask me</div><div class="small">Chiedimi quello che vuoi. Privato: mamma e babbo non leggono nulla</div></div></button>` : ''}
+  ${FULL && mine ? growCards(kid) : ''}
+  ${FULL && mine ? `<button class="card spazio-cta ms-cta" data-v="myspace"><span>✨</span><div><div class="tname">My Space</div><div class="small">${msEmpty(msLoad()) ? 'Uno spazio tutto tuo, da riempire quando vuoi' : 'Il tuo angolo personale'}</div></div></button>` : ''}</div>`;
 }
 
 // ---------- desideri ----------
@@ -431,6 +432,7 @@ function deepSlot(kid, d, i, doneN) {
     ${content}
     <form data-ddone="${i}" class="deep-done"><label class="lab">Cosa ti ha lasciato? (facoltativo, resta tuo)</label><input name="note" maxlength="300" placeholder="Una parola, una frase…"><label class="small" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" name="share"> Condividi questa frase con mamma e babbo</label><button class="btn acc wide" style="margin-top:8px">✓ Fatto</button></form></div>`;
 }
+const spKid = () => S.me.role === 'parent' ? (S.members.find(x => x.id === S.pvKid) || S.me) : S.me;
 const speechChore = kid => (S.extra || []).find(c => c.extra === 'speech' && c.member_id === kid.id);
 const speechMin = kid => { const c = speechChore(kid); return Math.min(3, 1 + (c ? S.comps.filter(x => x.chore_id === c.id && x.status !== 'rejected').length : 0)); };
 function growCards(kid) {
@@ -448,7 +450,7 @@ const spLoad = () => { if (!S.spChat) { try { S.spChat = JSON.parse(localStorage
 const spSave = () => { try { localStorage.setItem(spKey(), JSON.stringify(S.spChat.slice(-100))); } catch { } };
 S.rec = { stage: 'idle' };
 function speechView() {
-  const kid = S.me, m = speechMin(kid), msgs = spLoad(), sc = speechChore(kid), ss = sc ? chState(sc) : { st: 'todo' }, r = S.rec;
+  const kid = S.me.role === 'parent' ? (S.members.find(x => x.id === S.pvKid) || S.me) : S.me, m = speechMin(kid), msgs = spLoad(), sc = speechChore(kid), ss = sc ? chState(sc) : { st: 'todo' }, r = S.rec;
   const bub = x => `<div class="bub ${x.role}">${esc(x.content).replace(/\n/g, '<br>')}</div>`;
   const rec = r.stage === 'live' ? `<div class="rec-box live"><video id="recv" playsinline autoplay muted></video><div class="rec-top"><span class="rec-dot"></span><span id="rect">0:00</span> / ${m}:00</div><button class="btn acc wide" data-recstop="1">⏹ Basta così</button></div>`
     : r.stage === 'done' ? `<div class="rec-box"><video src="${r.url}" controls playsinline></video>
@@ -471,7 +473,7 @@ function speechView() {
   <button class="btn acc wide speech-done" data-recdone="1" ${r.stage !== 'done' || ss.st !== 'todo' ? 'disabled' : ''}>✓ Ho fatto il mio discorso</button>
   <p class="small">A mamma e babbo arriva solo "fatto ✓". Il video lo vedono solo se lo mandi tu.</p>
   ${S.thoughts.filter(t => t.member_id === S.me.id && t.media_path).slice(0, 5).map(t => `<div class="card" style="margin-top:10px"><div class="small">Mandato il ${new Date(t.created_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</div>${t.reply || t.reply_media_path ? `<div class="tname" style="margin-top:6px">💌 La risposta di mamma e babbo</div>${t.reply ? `<div>${esc(t.reply)}</div>` : ''}${t.reply_media_path ? mediaTag(t.reply_media_path) : ''}` : '<div class="small">Ancora nessuna risposta.</div>'}</div>`).join('')}
-  <button class="btn ghost wide" style="margin-top:12px" data-v="${S.me.id}">← Indietro</button></div>`;
+  <button class="btn ghost wide" style="margin-top:12px" data-v="${S.me.role === 'parent' ? (S.pvKid || 'par') : S.me.id}">← Indietro</button></div>`;
 }
 function ivSay(t) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[*_#]/g, '')); u.lang = 'it-IT'; u.rate = 1; const v = speechSynthesis.getVoices().find(v => /^it/i.test(v.lang)); if (v) u.voice = v; speechSynthesis.speak(u); } catch { }
@@ -490,7 +492,7 @@ function ivTalk() {
     S.ivChat = [...(S.ivChat || []), { role: 'user', content: said }]; S.ivState = 'think'; render();
     try {
       const { data: { session } } = await sb.auth.getSession();
-      const res = await fetch(URL_ + '/functions/v1/ask', { method: 'POST', headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'interview', minutes: speechMin(S.me), messages: [...spLoad(), ...S.ivChat].slice(-30) }) });
+      const res = await fetch(URL_ + '/functions/v1/ask', { method: 'POST', headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'interview', minutes: speechMin(spKid()), messages: [...spLoad(), ...S.ivChat].slice(-30) }) });
       const j = await res.json().catch(() => ({}));
       if (j.text) { S.ivChat.push({ role: 'assistant', content: j.text }); ivSay(j.text); }
       else toast(j.error === 'manca_chiave' ? 'Manca ancora la chiave di Claude: la mette babbo nei segreti di Supabase' : (j.error || 'Non riesco a rispondere, riprova'));
@@ -512,7 +514,7 @@ async function recStart() {
       if (S.rec.url) URL.revokeObjectURL(S.rec.url);
       S.rec = { stage: 'done', blob, url: URL.createObjectURL(blob), ext: /mp4/.test(blob.type) ? 'mp4' : 'webm' }; render();
     };
-    const max = speechMin(S.me) * 60 + 30, t0 = Date.now();
+    const max = speechMin(spKid()) * 60 + 30, t0 = Date.now();
     S.rec = { stage: 'live', stream, mr, t0 }; mr.start(1000); render();
     S.rec.tick = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000), el = document.getElementById('rect'); if (el) el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if (s >= max) mr.stop(); }, 500);
   } catch (e) { toast('Non riesco ad aprire la fotocamera: controlla i permessi'); S.rec = { stage: 'idle' }; render(); }
@@ -555,7 +557,7 @@ function myspaceView() {
   <form data-ms="note" class="card ms-form"><textarea name="text" rows="3" maxlength="4000" placeholder="Scrivi quello che vuoi…"></textarea><button class="btn acc">Salva</button></form>
   ${m.notes.slice().reverse().map(n => `<div class="card ms-note"><div class="small">${msDate(n.d)}</div><div>${esc(n.text).replace(/\n/g, '<br>')}</div><button class="ms-x" data-msdel="notes:${n.id}" aria-label="Togli">×</button></div>`).join('')}
   <p class="small">Se cambi telefono o cancelli i dati del browser, My Space non si trasferisce.</p>
-  <button class="btn ghost wide" style="margin-top:12px" data-v="${S.me.id}">← Indietro</button></div>`;
+  <button class="btn ghost wide" style="margin-top:12px" data-v="${S.me.role === 'parent' ? (S.pvKid || 'par') : S.me.id}">← Indietro</button></div>`;
 }
 async function msPhoto(file) {
   const img = await createImageBitmap(file).catch(() => null); if (!img) return null;
@@ -584,7 +586,7 @@ function spazioView() {
   ${S.chatBusy ? '' : `<div class="chips">${CHIPS.map(c => `<button class="chip2" data-chip="${esc(c)}">${esc(c.trim())}…</button>`).join('')}</div>`}
   <form data-ask="1" class="sp-form"><textarea name="q" rows="2" maxlength="4000" placeholder="Scrivi qui…" ${S.chatBusy ? 'disabled' : ''}></textarea><button class="btn acc" ${S.chatBusy ? 'disabled' : ''}>Invia</button></form>
   <div class="sp-acts"><button class="del" style="color:var(--acc)" data-talk="1">🙋 Ho bisogno di parlarvi</button><button class="del" data-chatclear="1">Cancella la chat</button></div>
-  <button class="btn ghost wide" style="margin-top:12px" data-v="${parent ? 'par' : S.me.id}">← Indietro</button></div>`;
+  <button class="btn ghost wide" style="margin-top:12px" data-v="${parent ? (S.pvKid || 'par') : S.me.id}">← Indietro</button></div>`;
 }
 function parBeta() {
   const who = id => S.members.find(m => m.id === id);
@@ -822,6 +824,7 @@ document.addEventListener('click', async e => {
   if (d.recstart) { await recStart(); return; }
   if (d.recstop) { S.rec.mr?.state === 'recording' && S.rec.mr.stop(); return; }
   if (d.recredo) { if (S.rec.url) URL.revokeObjectURL(S.rec.url); S.rec = { stage: 'idle' }; render(); return; }
+  if ((d.recsend || d.recdone) && S.me.role === 'parent') { toast('Anteprima: qui non si manda e non si segna nulla'); return; }
   if (d.recsend) {
     if (!S.rec.blob || S.rec.sent) return;
     if (S.rec.blob.size > 50 * 1024 * 1024) { toast('Il video è troppo lungo per mandarlo: prova più corto'); return; }
@@ -902,6 +905,7 @@ document.addEventListener('submit', async e => {
     if (msSave(m)) { if (d.ms === 'note') toast('Salvato, solo per te'); else party(d.ms === 'love' ? '💛' : '🌙'); } render(); return;
   }
   if (d.downt) { const t = (fd.get('t') || '').trim(); if (!t) return; const dd = deepLoad(); dd.slots[+d.downt] = { own: t.slice(0, 120) }; deepSave(dd); render(); return; }
+  if (d.ddone && S.me.role === 'parent') { toast('Anteprima: qui non si segna nulla'); return; }
   if (d.ddone) {
     const i = +d.ddone, dd = deepLoad(), sl = dd.slots[i], kid = S.me;
     if (deepComps(kid).length >= 2) { toast('Questa settimana li hai già fatti tutti e due'); return; }
@@ -919,7 +923,7 @@ document.addEventListener('submit', async e => {
     const msgs = spLoad(); msgs.push({ role: 'user', content: q }); spSave(); S.chatBusy = true; render();
     try {
       const { data: { session } } = await sb.auth.getSession();
-      const r = await fetch(URL_ + '/functions/v1/ask', { method: 'POST', headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'speech', minutes: speechMin(S.me), messages: [{ role: 'assistant', content: SPEECH_HI(speechMin(S.me)) }, ...msgs] }) });
+      const r = await fetch(URL_ + '/functions/v1/ask', { method: 'POST', headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'speech', minutes: speechMin(spKid()), messages: [{ role: 'assistant', content: SPEECH_HI(speechMin(spKid())) }, ...msgs] }) });
       const j = await r.json().catch(() => ({}));
       if (j.text) { msgs.push({ role: 'assistant', content: j.text }); spSave(); }
       else toast(j.error === 'manca_chiave' ? 'Manca ancora la chiave di Claude: la mette babbo nei segreti di Supabase' : (j.error || 'Non riesco a rispondere, riprova'));
