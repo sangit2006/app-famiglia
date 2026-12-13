@@ -132,7 +132,7 @@ h1,h2,h3{line-height:1.1;letter-spacing:-.02em;margin:0}
 .btn.acc{background:var(--acc);color:#fff}.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .btn[disabled]{opacity:.45;cursor:default}
 .btn.wide{width:100%;min-height:52px;font-size:17px}
-input[type=email],input[type=text],input[type=number],select,textarea{font:inherit;font-size:16px;min-height:46px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+input[type=email],input[type=text],input[type=number],input[type=url],select,textarea{font:inherit;font-size:16px;min-height:46px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
 textarea{padding:10px 12px;min-height:80px}
 .lab{display:block;font-weight:700;font-size:14px;margin:10px 0 6px}
 .msg{margin-top:12px;font-size:14px;border-radius:12px;padding:10px 12px}
@@ -168,3 +168,53 @@ textarea{padding:10px 12px;min-height:80px}
 .pal button[aria-pressed=true]{outline:3px solid #1b1b1f}
 .drawbox .acts{display:flex;gap:8px;justify-content:space-between}.drawbox .btn{flex:1}
 .drawbox .btn.ghost{color:#1b1b1f;border-color:#e9d9a6}
+/* ---------- Nicole: più colore e movimento ---------- */
+.teen{--g1:#7b2ff7;--g2:#f107a3;--g3:#ff8a3d;--grad:linear-gradient(135deg,var(--g1),var(--g2) 55%,var(--g3))}
+.teen .hero{position:relative;overflow:hidden;margin:-20px -20px 0;padding:22px 20px 24px;border-radius:18px 18px 26px 26px;background:var(--grad);background-size:200% 200%;animation:flow 12s ease infinite;color:#fff}
+.teen .hero .h1{color:#fff}.teen .hero .stat{color:rgba(255,255,255,.85)}.teen .hero .stat b{color:#fff}
+.blob{position:absolute;border-radius:50%;filter:blur(18px);opacity:.45;pointer-events:none}
+.b1{width:140px;height:140px;background:#ffd23f;top:-50px;right:-30px;animation:float 9s ease-in-out infinite}
+.b2{width:110px;height:110px;background:#5cc2ff;bottom:-50px;left:30%;animation:float 11s ease-in-out infinite reverse}
+.b3{width:80px;height:80px;background:#fff;top:20%;left:-30px;opacity:.25;animation:float 13s ease-in-out infinite}
+.teen .hero .head{position:relative}
+.chipline{margin-top:8px}.chipx{display:inline-block;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.35);border-radius:99px;padding:3px 10px;font-size:13px;font-weight:700;backdrop-filter:blur(4px)}
+.teen .arc{animation:ring 1.2s cubic-bezier(.2,.8,.2,1) both}
+.teen .card{background:linear-gradient(var(--card),var(--card)) padding-box,linear-gradient(135deg,color-mix(in srgb,var(--g1) 45%,var(--line)),color-mix(in srgb,var(--g3) 45%,var(--line))) border-box;border:1.5px solid transparent}
+.teen .meter i{background:var(--grad);background-size:200% 100%;animation:shine 2.5s linear infinite}
+.teen .btn.acc{background:var(--grad);box-shadow:0 6px 16px -6px color-mix(in srgb,var(--g2) 70%,transparent)}
+.teen .btn.acc:not(:disabled){animation:breathe 2.4s ease-in-out infinite}
+.teen .sec{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.emo{width:40px;height:40px;border-radius:14px;display:grid;place-items:center;font-size:21px;background:color-mix(in srgb,var(--g2) 10%,var(--card));transition:transform .2s}
+.emo.ok{background:var(--ok);color:#fff;font-weight:800;animation:pop2 .5s ease-out}
+.emo.wait{background:color-mix(in srgb,var(--warn) 25%,var(--card))}
+.teen .row{transition:transform .15s}.teen .row:active{transform:scale(.98)}
+.teen .row button[data-open]:active~.emo,.teen .row:hover .emo{transform:rotate(-8deg) scale(1.08)}
+.teen>*{animation:up .5s ease-out both}
+.teen>*:nth-child(2){animation-delay:.06s}.teen>*:nth-child(3){animation-delay:.12s}.teen>*:nth-child(4){animation-delay:.18s}.teen>*:nth-child(5){animation-delay:.24s}.teen>*:nth-child(n+6){animation-delay:.3s}
+.teen .row{animation:up .4s ease-out both}
+.spazio-cta{display:flex;gap:12px;align-items:center;width:100%;text-align:left;margin-top:16px}.spazio-cta span{font-size:28px}
+@keyframes flow{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@keyframes float{0%,100%{transform:translate(0,0)}50%{transform:translate(12px,-10px)}}
+@keyframes ring{from{stroke-dasharray:0 var(--c)}}
+@keyframes shine{from{background-position:200% 0}to{background-position:0 0}}
+@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.025)}}
+@keyframes pop2{0%{transform:scale(.4)}60%{transform:scale(1.2)}100%{transform:scale(1)}}
+@keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* ---------- Il mio spazio ---------- */
+.spazio{--g1:#7b2ff7;--g2:#f107a3;--g3:#ff8a3d;--grad:linear-gradient(135deg,var(--g1),var(--g2) 55%,var(--g3))}
+.sp-head{display:flex;gap:12px;align-items:center}.sp-ico{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;font-size:24px;background:var(--grad)}
+.sp-info{margin:10px 0}.sp-info summary{cursor:pointer;font-weight:700;color:var(--ink)}
+.chat{display:flex;flex-direction:column;gap:8px;max-height:56vh;overflow-y:auto;padding:8px 2px;margin-top:8px}
+.bub{max-width:85%;padding:10px 14px;border-radius:18px;line-height:1.45;animation:up .3s ease-out both}
+.bub.assistant{align-self:flex-start;background:color-mix(in srgb,var(--g1) 9%,var(--card));border-bottom-left-radius:6px}
+.bub.user{align-self:flex-end;background:var(--grad);color:#fff;border-bottom-right-radius:6px}
+.bub .share{display:block;margin-top:6px;font-size:12px;color:rgba(255,255,255,.9);text-decoration:underline}
+.typing{display:flex;gap:4px}.typing i{width:7px;height:7px;border-radius:50%;background:var(--soft);animation:blink 1s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes blink{0%,100%{opacity:.25}50%{opacity:1}}
+.sp-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px;align-items:end}
+.sp-form .btn.acc{background:var(--grad)}
+.sp-acts{display:flex;justify-content:space-between;margin-top:8px}
+.help{margin-top:10px;padding:12px;border-radius:14px;background:color-mix(in srgb,var(--bad) 10%,var(--card));border:1px solid color-mix(in srgb,var(--bad) 35%,var(--line))}
+.talk{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px;margin-top:12px;border-radius:14px;background:color-mix(in srgb,var(--warn) 18%,var(--card));border:1px solid var(--warn)}.talk>span{font-size:26px}
+@media(prefers-reduced-motion:reduce){.teen *,.spazio *,.teen .hero{animation:none!important}}
+.sp-form textarea{min-height:48px;resize:vertical}

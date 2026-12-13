@@ -21,7 +21,7 @@ function party(txt) {
 }
 
 // ---------- stato ----------
-const S = { phone: [], argo: [], argoRun: null, me: null, members: [], chores: [], comps: [], pts: {}, view: null, open: null, checks: {}, self: {}, photos: {}, photoUrls: {}, pair: null, newIcon: 'bed', busy: false, set: null, wishes: [], goals: [], savings: [], edit: null, goalKind: 'short' };
+const S = { phone: [], argo: [], argoRun: null, me: null, members: [], chores: [], comps: [], pts: {}, view: null, open: null, checks: {}, self: {}, photos: {}, photoUrls: {}, pair: null, newIcon: 'bed', busy: false, set: null, wishes: [], goals: [], savings: [], edit: null, goalKind: 'short', talks: [], thoughts: [], chat: null, chatBusy: false, chatRisk: false };
 // Impostazioni e obiettivi solo nella versione di prova finché non arriva l'ok
 const FULL = location.pathname.includes('/prova/');
 const SET = () => S.set || { phone_points: 10, phone_homework_points: 20, argo_homework_points: 10, spontaneous_multiplier: 2 };
@@ -40,7 +40,7 @@ function chState(c) {
 
 async function load() {
   const since = new Date(Date.now() - 62 * 864e5).toISOString().slice(0, 10);
-  const [m, c, k, p, a, ar, ph, st, w, g, sv] = await Promise.all([
+  const [m, c, k, p, a, ar, ph, st, w, g, sv, tr, th] = await Promise.all([
     sb.from('members').select('*').order('role', { ascending: false }).order('created_at'),
     sb.from('chores').select('*').eq('active', true).order('sort').order('created_at'),
     sb.from('completions').select('*').gte('done_on', since).order('done_at', { ascending: false }),
@@ -52,13 +52,15 @@ async function load() {
     sb.from('wishes').select('*').order('created_at', { ascending: false }),
     sb.from('goals').select('*').eq('active', true).order('created_at'),
     sb.from('savings').select('*').order('created_at', { ascending: false }),
+    sb.from('talk_requests').select('*').is('seen_at', null).order('created_at', { ascending: false }),
+    sb.from('shared_thoughts').select('*').order('created_at', { ascending: false }).limit(50),
   ]);
   const err = m.error || c.error || k.error || p.error;
   if (err) throw err;
   S.members = m.data; S.chores = c.data; S.comps = k.data;
   S.pts = Object.fromEntries(p.data.map(r => [r.member_id, r]));
   S.phone = ph.data || []; S.argo = a.data || []; S.argoRun = ar.data?.[0] || null;
-  S.set = st.data || null; S.wishes = w.data || []; S.goals = g.data || []; S.savings = sv.data || [];
+  S.set = st.data || null; S.wishes = w.data || []; S.goals = g.data || []; S.savings = sv.data || []; S.talks = tr.data || []; S.thoughts = th.data || [];
 }
 
 // ---------- schermate ----------
@@ -124,6 +126,7 @@ function kidView(kid) {
   ${FULL && S.goals.some(g => g.member_id === kid.id) ? `<div class="pad">${goalCards(kid)}</div>` : ''}</div>`;
 }
 
+const emo = c => c.source_key ? '📚' : /camera|letto/i.test(c.title) ? '🛏️' : /bagno/i.test(c.title) ? '🛁' : /denti/i.test(c.title) ? '🪥' : /lavastov|piatti|tavol|apparecch/i.test(c.title) ? '🍽️' : /studi/i.test(c.title) ? '📖' : /duolingo|ingles|lingu/i.test(c.title) ? '🦉' : /lavatric|panni|vestit/i.test(c.title) ? '👕' : /spesa/i.test(c.title) ? '🛒' : /macchina|auto/i.test(c.title) ? '🚗' : '✨';
 function teenView(kid) {
   const p = S.pts[kid.id] || { points: 0, pending: 0, week_points: 0 };
   const lvl = Math.max(1, Math.floor(p.points / 100) + 1), xp = Math.max(0, p.points % 100), C = 2 * Math.PI * 40;
@@ -142,7 +145,7 @@ function teenView(kid) {
     const needPhoto = c.needs_photo && S.me.role !== 'parent';
     const ph = S.photos[c.id], can = all && (!needPhoto || ph);
     const dbl = S.self[c.id] ? SET().spontaneous_multiplier : 1;
-    return `<div class="row"><span class="dot ${s.st}">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '…' : ''}</span>
+    return `<div class="row"><span class="emo ${s.st}" aria-hidden="true">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '⏳' : emo(c)}</span><span class="dot ${s.st} hide">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '…' : ''}</span>
     <button style="text-align:left" data-open="${c.id}" aria-expanded="${o}"><div class="tname">${esc(c.title)}</div>${c.due_on && s.st === 'todo' ? `<div class="small">per ${dIt(c.due_on)}</div>` : ''}${s.st === 'wait' ? '<div class="small">In attesa di mamma o babbo</div>' : s.st === 'ok' ? '<div class="small">Fatto</div>' : fresh(c, s)}</button>
     <span class="pts">${c.points ? '+' + (s.last ? s.last.points : c.points * dbl) : c.missed_penalty ? '<span class="small">se salti −' + c.missed_penalty + '</span>' : '0'}</span>
     ${o ? `<div class="open">${steps.map((t, i) => `<label class="step"><input type="checkbox" data-ck="${c.id}:${i}" ${ck[i] ? 'checked' : ''}>${esc(t)}</label>`).join('')}
@@ -150,9 +153,12 @@ function teenView(kid) {
       ${c.points ? `<label class="tog"><input type="checkbox" data-self="${c.id}" ${S.self[c.id] ? 'checked' : ''}>L'ho fatto senza che me lo chiedessero (punti ×${SET().spontaneous_multiplier})</label>` : ''}
       <button class="btn acc" data-done="${c.id}" ${can && !S.busy ? '' : 'disabled'}>Segna come fatto</button></div>` : ''}</div>`;
   }).join('');
+  const doneToday = S.chores.filter(c => c.member_id === kid.id && !c.auto && chState(c).st !== 'todo' && chState(c).last?.done_on === today()).length;
   return `<div class="pad teen card">
-  <div class="head"><svg class="ring" viewBox="0 0 96 96"><circle cx="48" cy="48" r="40" fill="none" stroke="var(--line)" stroke-width="9"/><circle cx="48" cy="48" r="40" fill="none" stroke="var(--acc)" stroke-width="9" stroke-linecap="round" stroke-dasharray="${C * xp / 100} ${C}" transform="rotate(-90 48 48)"/><text x="48" y="45" text-anchor="middle" font-size="12" fill="var(--soft)" font-family="Manrope">livello</text><text x="48" y="66" text-anchor="middle" font-size="26" font-weight="800" fill="var(--ink)" font-family="Manrope">${lvl}</text></svg>
-  <div><h1 class="h1">Ciao ${esc(kid.display_name)}</h1><div class="stat"><span><b>${xp}</b> / 100 per il livello ${lvl + 1}</span><span><b>${p.points}</b> punti in tutto</span></div></div></div>
+  <div class="hero"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>
+  <div class="head"><svg class="ring" viewBox="0 0 96 96"><circle cx="48" cy="48" r="40" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="9"/><circle class="arc" cx="48" cy="48" r="40" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-dasharray="${C * xp / 100} ${C}" style="--full:${C * xp / 100}px;--c:${C}px" transform="rotate(-90 48 48)"/><text x="48" y="45" text-anchor="middle" font-size="12" fill="rgba(255,255,255,.85)" font-family="Manrope">livello</text><text x="48" y="66" text-anchor="middle" font-size="26" font-weight="800" fill="#fff" font-family="Manrope">${lvl}</text></svg>
+  <div><h1 class="h1">Ciao ${esc(kid.display_name)} ${doneToday >= 3 ? '🔥' : '👋'}</h1><div class="stat"><span><b>${xp}</b> / 100 per il livello ${lvl + 1}</span><span><b>${p.points}</b> punti</span></div>
+  ${doneToday ? `<div class="chipline"><span class="chipx">✓ ${doneToday} fatte oggi</span></div>` : ''}</div></div></div>
   <div class="card goal" style="margin-top:18px"><div class="nums"><span class="tname">Questa settimana</span><span class="small nw">riparte lunedì</span></div>
    <div class="nums"><span class="big">${p.week_points} <span class="small">punti</span></span></div>
    ${p.pending ? `<div class="small">+${p.pending} in attesa di approvazione</div>` : ''}${p.lost ? `<div class="small">−${p.lost} per giorni saltati</div>` : ''}</div>
@@ -160,7 +166,8 @@ function teenView(kid) {
   <h2 class="sec">Mansioni e compiti</h2><div>${rows || '<p class="empty">Nessuna mansione</p>'}</div>
   ${registro(kid, S.me.role === 'parent')}
   ${goalCards(kid)}
-  ${teenWishes(kid, p)}</div>`;
+  ${teenWishes(kid, p)}
+  ${FULL && S.set?.ask_for_teen && S.me.id === kid.id ? `<button class="card spazio-cta" data-v="spazio"><span>💬</span><div><div class="tname">Il mio spazio</div><div class="small">Privato: mamma e babbo non leggono nulla</div></div></button>` : ''}</div>`;
 }
 
 // ---------- desideri ----------
@@ -337,6 +344,37 @@ function setView() {
   </div>`;
 }
 
+// ---------- Il mio spazio (beta) ----------
+const chatKey = () => 'spazio:' + S.me.id;
+const chatLoad = () => { if (!S.chat) { try { S.chat = JSON.parse(localStorage.getItem(chatKey()) || '[]'); } catch { S.chat = []; } } return S.chat; };
+const chatSave = () => localStorage.setItem(chatKey(), JSON.stringify(S.chat.slice(-200)));
+const HELP = `<div class="help"><b>Non sei da sola.</b> Telefono Azzurro <a href="tel:19696">19696</a> (gratis, 24 ore su 24, anche chat su <a href="https://azzurro.it" target="_blank" rel="noopener">azzurro.it</a>). Se sei in pericolo adesso: <a href="tel:112">112</a>.<br><button class="btn acc" data-talk="1" style="margin-top:8px">Avvisa mamma e babbo: ho bisogno di parlarvi</button></div>`;
+function spazioView() {
+  const msgs = chatLoad(), parent = S.me.role === 'parent';
+  const bub = (m, i) => `<div class="bub ${m.role}">${esc(m.content).replace(/\n/g, '<br>')}${m.role === 'user' ? `<button class="share" data-share="${i}">${m.shared ? 'Condiviso ✓' : 'Condividi con mamma e babbo'}</button>` : ''}</div>`;
+  return `<div class="pad card spazio">
+  ${parent ? '<p class="peek" style="margin-top:0">🧪 Prova per i genitori: rispondo come risponderei a Nicole. Anche questa chat resta solo su questo telefono.</p>' : ''}
+  <div class="sp-head"><span class="sp-ico">💬</span><div><h1 class="h1" style="font-size:24px">Il mio spazio</h1><div class="small">Privato: resta solo su questo telefono, mamma e babbo non lo leggono.</div></div></div>
+  <details class="small sp-info"><summary>Come funziona</summary>Puoi scrivere di scuola, amicizie, ansia, scelte, quello che vuoi. Ti risponde un'intelligenza artificiale: non è uno psicologo e non sostituisce mamma, babbo o un adulto di fiducia, ma ti aiuta a pensarci su. Se vuoi portare un pensiero a mamma e babbo, tocca "Condividi" sotto il tuo messaggio. Se è una cosa seria, ti darà i numeri di aiuto.</details>
+  <div class="chat" id="chat">${msgs.length ? msgs.map(bub).join('') : '<div class="bub assistant">Ciao! Questo è il tuo spazio. Di cosa ti va di parlare oggi? 🙂</div>'}
+  ${S.chatBusy ? '<div class="bub assistant typing"><i></i><i></i><i></i></div>' : ''}</div>
+  ${S.chatRisk ? HELP : ''}
+  <form data-ask="1" class="sp-form"><textarea name="q" rows="2" maxlength="4000" placeholder="Scrivi qui…" ${S.chatBusy ? 'disabled' : ''}></textarea><button class="btn acc" ${S.chatBusy ? 'disabled' : ''}>Invia</button></form>
+  <div class="sp-acts"><button class="del" style="color:var(--acc)" data-talk="1">🙋 Ho bisogno di parlarvi</button><button class="del" data-chatclear="1">Cancella la chat</button></div>
+  <button class="btn ghost wide" style="margin-top:12px" data-v="${parent ? 'par' : S.me.id}">← Indietro</button></div>`;
+}
+function parBeta() {
+  const who = id => S.members.find(m => m.id === id);
+  const talks = S.talks.map(t => `<div class="talk"><span>🙋</span><div><div class="tname">${esc(who(t.member_id)?.display_name)} vorrebbe parlarvi</div><div class="small">${new Date(t.created_at).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' })} · non vedete la chat, cercatela voi con calma</div></div><button class="btn acc" data-talkseen="${t.id}">Visto</button></div>`).join('');
+  const th = S.thoughts.filter(t => who(t.member_id)?.role === 'child').slice(0, 10).map(t => `<div class="appr" style="grid-template-columns:minmax(0,1fr)"><div><div class="small">${esc(who(t.member_id)?.display_name)} · ${new Date(t.created_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</div><div>${esc(t.body)}</div>
+    ${t.reply ? `<div class="small" style="margin-top:6px">Risposta: ${esc(t.reply)}</div>` : `<form data-reply="${t.id}" style="margin-top:6px"><textarea name="r" rows="2" maxlength="4000" placeholder="Rispondi…"></textarea><button class="btn acc" style="margin-top:6px">Rispondi</button></form>`}</div></div>`).join('');
+  return { talks, html: `<h2 class="sec">🧪 Beta: Il mio spazio di Nicole</h2><div class="card">
+    <p class="small" style="margin-top:0">Chat privata con un'intelligenza artificiale che l'ascolta su scuola, amicizie, ansia e scelte. Non è uno psicologo: la invita a parlarne con voi e, se c'è un pericolo, le dà Telefono Azzurro 19696 e il 112. Voi non leggete la chat: vedete solo i pensieri che sceglie di condividere e l'avviso "Ho bisogno di parlarvi".</p>
+    <p class="small">${S.set?.ask_for_teen ? 'È attivo per Nicole.' : 'Per ora lo vedete solo voi: provatelo, poi lo attivo per Nicole.'}</p>
+    <button class="btn acc wide" data-v="spazio">Prova Il mio spazio</button>
+    ${th ? `<h3 class="tname" style="margin:14px 0 4px">Pensieri condivisi</h3>${th}` : ''}</div>` };
+}
+
 function parView() {
   const pend = S.comps.filter(x => x.status === 'pending');
   const name = id => S.members.find(m => m.id === id);
@@ -378,8 +416,10 @@ function parView() {
   <p class="small" style="margin:8px 0 0">Mamma e babbo hanno gli stessi poteri, ognuno col suo accesso.</p>
   <div class="edit" style="border:0;margin-top:10px"><div><div class="tname">Entra anche da un altro telefono o computer</div><div class="small">Senza email: mostra un codice e lo scrivi sull'altro dispositivo.</div></div><button class="btn ghost" data-pair="${S.me.id}">Codice</button></div>
   ${pairBox(S.me)}
+  ${FULL ? parBeta().talks : ''}
   <h2 class="sec">Da approvare ${pend.length ? '(' + pend.length + ')' : ''}</h2><div class="card">${ap}</div>
   ${parWishes()}
+  ${FULL ? parBeta().html : ''}
   <h2 class="sec">Questa settimana</h2><div class="week">${week}</div>
   ${kidSections}
   <p class="small" style="margin-top:16px">Alla piccola i punti non si tolgono mai: "Non ancora" rimette la mansione da fare, senza togliere nulla.</p></div>`;
@@ -393,9 +433,11 @@ function render() {
   let body;
   if (S.view === 'par') body = parView();
   else if (S.view === 'set') body = setView();
+  else if (S.view === 'spazio') body = spazioView();
   else { const k = viewing() || S.me; body = (parent ? `<p class="peek">Stai vedendo lo schermo di ${esc(k.display_name)}. Se segni qualcosa da qui, vale come già approvato.</p>` : '') + (isLittle(k) ? kidView(k) : teenView(k)); }
   $('#main').innerHTML = bar + body;
-  document.body.style.background = (S.view !== 'par' && S.view !== 'set' && isLittle(viewing() || S.me)) ? '#fff6d6' : '';
+  if (S.view === 'spazio') { const c = document.getElementById('chat'); if (c) c.scrollTop = c.scrollHeight; }
+  document.body.style.background = (S.view !== 'par' && S.view !== 'set' && S.view !== 'spazio' && isLittle(viewing() || S.me)) ? '#fff6d6' : '';
   loadPhotos();
 }
 
@@ -507,6 +549,19 @@ document.addEventListener('click', async e => {
     el.textContent = 'Tocca ancora per togliere'; if (!el.dataset.sure) { el.dataset.sure = 1; return; }
     await sb.from('goals').update({ active: false }).eq('id', d.gdel); toast('Obiettivo tolto'); await refresh(); return;
   }
+  if (d.talk) {
+    if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Tocca ancora per avvisarli'; return; }
+    const { error } = await sb.from('talk_requests').insert({ family_id: S.me.family_id, member_id: S.me.id });
+    toast(error ? 'Non riuscito, riprova' : 'Fatto: mamma e babbo sanno che vuoi parlare 💛'); el.textContent = '🙋 Avvisati'; return;
+  }
+  if (d.talkseen) { await sb.from('talk_requests').update({ seen_at: new Date().toISOString(), seen_by: S.me.id }).eq('id', d.talkseen); await refresh(); return; }
+  if (d.chatclear) { if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Tocca ancora per cancellare'; return; } S.chat = []; S.chatRisk = false; chatSave(); render(); return; }
+  if (d.share) {
+    const m = chatLoad()[+d.share]; if (!m || m.shared) return;
+    const { error } = await sb.from('shared_thoughts').insert({ family_id: S.me.family_id, member_id: S.me.id, body: m.content.slice(0, 4000) });
+    if (error) { toast('Non riuscito, riprova'); return; }
+    m.shared = true; chatSave(); toast('Condiviso con mamma e babbo'); render(); return;
+  }
   if (d.draw) { openDraw(S.members.find(m => m.id === d.draw)); return; }
   if (d.icon) { S.newIcon = d.icon; el.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); return; }
   if (d.pair) {
@@ -571,6 +626,19 @@ document.addEventListener('submit', async e => {
     const rows = [{ family_id: g.family_id, goal_id: g.id, member_id: g.member_id, amount, source: src, created_by: S.me.id }];
     if (src === 'figlia' && +g.parent_euro_per_10) rows.push({ ...rows[0], amount: Math.round(amount * g.parent_euro_per_10 / 10 * 100) / 100, source: 'genitori', note: 'contributo per i suoi ' + eur(amount) });
     ({ error } = await sb.from('savings').insert(rows)); ok = 'Aggiunto al salvadanaio'; S.edit = g.id;
+  } else if (d.reply) {
+    ({ error } = await sb.from('shared_thoughts').update({ reply: (fd.get('r') || '').trim().slice(0, 4000), replied_by: S.me.id, replied_at: new Date().toISOString() }).eq('id', d.reply)); ok = 'Risposta inviata';
+  } else if (d.ask) {
+    const q = (fd.get('q') || '').trim(); if (!q || S.chatBusy) { if (btn) btn.disabled = false; return; }
+    chatLoad().push({ role: 'user', content: q }); chatSave(); S.chatBusy = true; render();
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      const r = await fetch(URL_ + '/functions/v1/ask', { method: 'POST', headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ messages: S.chat.map(({ role, content }) => ({ role, content })) }) });
+      const j = await r.json().catch(() => ({}));
+      if (j.text) { S.chat.push({ role: 'assistant', content: j.text }); if (j.risk) S.chatRisk = true; chatSave(); }
+      else toast(j.error === 'manca_chiave' ? 'Manca ancora la chiave di Claude: la mette babbo nei segreti di Supabase' : j.error === 'chiave_non_valida' ? 'La chiave di Claude non è valida' : (j.error || 'Non riesco a rispondere, riprova'));
+    } catch { toast('Connessione assente, riprova'); }
+    S.chatBusy = false; render(); return;
   } else { if (btn) btn.disabled = false; return; }
   if (btn) btn.disabled = false;
   if (error) { console.warn(error); toast('Non salvato, riprova'); return; }
