@@ -259,3 +259,41 @@ textarea{padding:10px 12px;min-height:80px}
 .ms-moods{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .ms input:not([type=file]),.ms select{font:inherit;padding:11px 12px;border:1.5px solid #e4dcf5;border-radius:14px;background:#fff;min-width:0}
 .ms input:focus,.ms textarea:focus,.ms select:focus{outline:none;border-color:#a64dff;box-shadow:0 0 0 3px rgba(166,77,255,.15)}
+/* ---------- effetti interattivi (tutta l'app) ---------- */
+.rip{position:absolute;border-radius:50%;background:currentColor;opacity:.18;transform:scale(0);animation:rip .6s ease-out forwards;pointer-events:none}
+@keyframes rip{to{transform:scale(1);opacity:0}}
+.spk{position:fixed;z-index:60;pointer-events:none;transform:translate(-50%,-50%);animation:spk .8s ease-out forwards}
+@keyframes spk{0%{opacity:1;transform:translate(-50%,-50%) scale(.4)}100%{opacity:0;transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) scale(1.3) rotate(40deg)}}
+.hero,.ms-hero,.par-hero,.jarbox,.wcard,.ms-love,.tile{transition:transform .25s ease;transform-style:preserve-3d;will-change:transform}
+.tilting{transition:transform .05s linear}
+.hero.tilting::after,.ms-hero.tilting::after,.par-hero.tilting::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle at var(--gx) var(--gy),rgba(255,255,255,.35),transparent 55%)}
+.wob{animation:wob .7s ease}
+@keyframes wob{0%,100%{transform:rotate(0)}20%{transform:rotate(-6deg) scale(1.04)}40%{transform:rotate(5deg)}60%{transform:rotate(-3deg)}80%{transform:rotate(2deg)}}
+.bump{display:inline-block;animation:bump .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes bump{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
+#main.enter .tile,#main.enter .row,#main.enter .card,#main.enter .wcard,#main.enter .appr,#main.enter .ms-love,#main.enter .sec{animation:up .45s ease both}
+#main.enter .tile:nth-child(2n),#main.enter .row:nth-child(2n),#main.enter .card:nth-child(2n){animation-delay:.06s}
+#main.enter .tile:nth-child(3n),#main.enter .row:nth-child(3n),#main.enter .card:nth-child(3n){animation-delay:.12s}
+.fx-snd{position:fixed;left:12px;bottom:12px;z-index:40;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 2px 10px rgba(0,0,0,.15);font-size:18px;backdrop-filter:blur(6px)}
+/* Valentina: più vita */
+.kid .avt{animation:bob 3s ease-in-out infinite}.kid .avt:active{animation:wob .6s}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-4px) rotate(-3deg)}}
+.kid .chip{animation:breathe 3s ease-in-out infinite}
+.tile:not(.ok):not(.wait) svg{animation:bob 3.5s ease-in-out infinite}
+.tile:nth-child(2n) svg{animation-delay:-1.2s}.tile:nth-child(3n) svg{animation-delay:-2.1s}
+.tile.ok{background:linear-gradient(160deg,#dff7e9,#c8f5dc)}
+.tile.ok .badge{animation:pop2 .5s}
+.jarbox svg{cursor:pointer}
+/* Genitori: testata viva */
+.par-hero{position:relative;overflow:hidden;margin:-4px -4px 6px;padding:18px 16px;border-radius:22px;color:#fff;background:linear-gradient(135deg,#ff7a45,#ff4f8b 45%,#7d6bff);background-size:200% 200%;animation:flow 14s ease infinite;box-shadow:0 10px 28px rgba(255,90,120,.25)}
+.par-hero .h1{color:#fff}
+.par-hero .blob{position:absolute;border-radius:50%;background:rgba(255,255,255,.18);animation:float 8s ease-in-out infinite}
+.par-hero .b1{width:130px;height:130px;right:-30px;top:-40px}.par-hero .b2{width:80px;height:80px;left:30%;bottom:-40px;animation-duration:10s}
+.par-stats{position:relative;display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.par-stats span{background:rgba(255,255,255,.22);border-radius:99px;padding:5px 12px;font-size:13px;backdrop-filter:blur(4px)}
+.par-stats b{font-size:16px;margin-right:3px}
+.btn.glass{background:rgba(255,255,255,.22);color:#fff;border:1px solid rgba(255,255,255,.4)}
+.par .appr{transition:transform .2s}.par .appr:active{transform:scale(.98)}
+.par .btn.acc{background:linear-gradient(135deg,#ff7a45,#ff4f8b);box-shadow:0 4px 14px rgba(255,90,120,.3)}
+.par .sec{display:flex;align-items:center;gap:8px}.par .sec::before{content:"";width:6px;height:20px;border-radius:4px;background:linear-gradient(#ff7a45,#7d6bff)}
+@media (prefers-reduced-motion:reduce){.kid .avt,.kid .chip,.tile svg,.par-hero,.par-hero .blob{animation:none!important}#main.enter *{animation:none!important}}

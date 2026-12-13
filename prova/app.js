@@ -460,8 +460,9 @@ function parView() {
       ${FULL ? '<button class="del" style="color:var(--acc);margin-top:8px" data-v="set">Modifica mansioni e obiettivi in ⚙️ Impostazioni</button>' : ''}
     </div>`).join('');
 
-  return `<div class="pad card">
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h1 class="h1">Ciao ${esc(first(S.me))}</h1>${FULL ? '<button class="btn ghost" data-v="set">⚙️ Impostazioni</button>' : ''}</div>
+  return `<div class="pad card par">
+  <div class="par-hero"><i class="blob b1"></i><i class="blob b2"></i><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;position:relative"><h1 class="h1">Ciao ${esc(first(S.me))}</h1>${FULL ? '<button class="btn glass" data-v="set">⚙️ Impostazioni</button>' : ''}</div>
+  <div class="par-stats">${pend.length ? `<span><b>${pend.length}</b> da approvare</span>` : '<span>✓ tutto approvato</span>'}${kids().map(k => `<span><b>${(S.pts[k.id] || {}).week_points || 0}</b> ${esc(k.display_name)}</span>`).join('')}</div></div>
   <p class="small" style="margin:8px 0 0">Mamma e babbo hanno gli stessi poteri, ognuno col suo accesso.</p>
   <div class="edit" style="border:0;margin-top:10px"><div><div class="tname">Entra anche da un altro telefono o computer</div><div class="small">Senza email: mostra un codice e lo scrivi sull'altro dispositivo.</div></div><button class="btn ghost" data-pair="${S.me.id}">Codice</button></div>
   ${pairBox(S.me)}
