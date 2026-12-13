@@ -167,7 +167,7 @@ function teenView(kid) {
   ${registro(kid, S.me.role === 'parent')}
   ${goalCards(kid)}
   ${teenWishes(kid, p)}
-  ${FULL && S.set?.ask_for_teen && S.me.id === kid.id ? `<button class="card spazio-cta" data-v="spazio"><span>💬</span><div><div class="tname">Il mio spazio</div><div class="small">Privato: mamma e babbo non leggono nulla</div></div></button>` : ''}</div>`;
+  ${FULL && S.set?.ask_for_teen && S.me.id === kid.id ? `<button class="card spazio-cta" data-v="spazio"><span>💬</span><div><div class="tname">Ask me</div><div class="small">Chiedimi quello che vuoi. Privato: mamma e babbo non leggono nulla</div></div></button>` : ''}</div>`;
 }
 
 // ---------- desideri ----------
@@ -349,15 +349,15 @@ const chatKey = () => 'spazio:' + S.me.id;
 const chatLoad = () => { if (!S.chat) { try { S.chat = JSON.parse(localStorage.getItem(chatKey()) || '[]'); } catch { S.chat = []; } } return S.chat; };
 const chatSave = () => localStorage.setItem(chatKey(), JSON.stringify(S.chat.slice(-200)));
 const HELP = `<div class="help"><b>Non sei da sola.</b> Telefono Azzurro <a href="tel:19696">19696</a> (gratis, 24 ore su 24, anche chat su <a href="https://azzurro.it" target="_blank" rel="noopener">azzurro.it</a>). Se sei in pericolo adesso: <a href="tel:112">112</a>.<br><button class="btn acc" data-talk="1" style="margin-top:8px">Avvisa mamma e babbo: ho bisogno di parlarvi</button></div>`;
-const HELLO = 'Ciao Nicole! 🙂 Sono qui come un amico: chiedimi quello che vuoi, anche i tuoi "perché". Tu scrivi, io ti rispondo.';
+const HELLO = 'Ciao Nicole! 🙂 Sono qui come un amico: chiedimi quello che vuoi, con calma, anche i tuoi "perché". Tu scrivi, io ti rispondo.';
 const CHIPS = ['Perché ', 'Ho un dubbio su ', 'Mi dai un consiglio su ', 'Mi aiuti a capire '];
 function spazioView() {
   const msgs = chatLoad(), parent = S.me.role === 'parent';
   const bub = (m, i) => `<div class="bub ${m.role}">${esc(m.content).replace(/\n/g, '<br>')}${m.role === 'user' ? `<button class="share" data-share="${i}">${m.shared ? 'Condiviso ✓' : 'Condividi con mamma e babbo'}</button>` : ''}</div>`;
   return `<div class="pad card spazio">
   ${parent ? '<p class="peek" style="margin-top:0">🧪 Prova per i genitori: rispondo come risponderei a Nicole. Anche questa chat resta solo su questo telefono.</p>' : ''}
-  <div class="sp-head"><span class="sp-ico">💬</span><div><h1 class="h1" style="font-size:24px">Il mio spazio</h1><div class="small">Privato: resta solo su questo telefono, mamma e babbo non lo leggono.</div></div></div>
-  <details class="small sp-info"><summary>Come funziona</summary>Puoi scrivere di scuola, amicizie, ansia, scelte, quello che vuoi. Ti risponde un'intelligenza artificiale: non è uno psicologo e non sostituisce mamma, babbo o un adulto di fiducia, ma ti aiuta a pensarci su. Se vuoi portare un pensiero a mamma e babbo, tocca "Condividi" sotto il tuo messaggio. Se è una cosa seria, ti darà i numeri di aiuto.</details>
+  <div class="sp-head"><span class="sp-ico">💬</span><div><h1 class="h1" style="font-size:24px">Ask me</h1><div class="small">Privato: resta solo su questo telefono, mamma e babbo non lo leggono.</div></div></div>
+  <details class="small sp-info"><summary>Come funziona</summary>Qui puoi fare le tue domande personali: amicizie, emozioni, scelte, i tuoi perché. Ti risponde un'intelligenza artificiale: non è uno psicologo e non sostituisce mamma, babbo o un adulto di fiducia, ma ti aiuta a pensarci su. Se vuoi portare un pensiero a mamma e babbo, tocca "Condividi" sotto il tuo messaggio. Se è una cosa seria, ti darà i numeri di aiuto.</details>
   <div class="chat" id="chat">${msgs.length ? msgs.map(bub).join('') : `<div class="bub assistant">${esc(HELLO)}</div>`}
   ${S.chatBusy ? '<div class="bub assistant typing"><i></i><i></i><i></i></div>' : ''}</div>
   ${S.chatRisk ? HELP : ''}
@@ -371,7 +371,7 @@ function parBeta() {
   const talks = S.talks.map(t => `<div class="talk"><span>🙋</span><div><div class="tname">${esc(who(t.member_id)?.display_name)} vorrebbe parlarvi</div><div class="small">${new Date(t.created_at).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' })} · non vedete la chat, cercatela voi con calma</div></div><button class="btn acc" data-talkseen="${t.id}">Visto</button></div>`).join('');
   const th = S.thoughts.filter(t => who(t.member_id)?.role === 'child').slice(0, 10).map(t => `<div class="appr" style="grid-template-columns:minmax(0,1fr)"><div><div class="small">${esc(who(t.member_id)?.display_name)} · ${new Date(t.created_at).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })}</div><div>${esc(t.body)}</div>
     ${t.reply ? `<div class="small" style="margin-top:6px">Risposta: ${esc(t.reply)}</div>` : `<form data-reply="${t.id}" style="margin-top:6px"><textarea name="r" rows="2" maxlength="4000" placeholder="Rispondi…"></textarea><button class="btn acc" style="margin-top:6px">Rispondi</button></form>`}</div></div>`).join('');
-  return { talks, html: `<h2 class="sec">🧪 Beta: Il mio spazio di Nicole</h2><div class="card">
+  return { talks, html: `<h2 class="sec">🧪 Beta: Ask me di Nicole</h2><div class="card">
     <p class="small" style="margin-top:0">Chat privata con un'intelligenza artificiale che l'ascolta su scuola, amicizie, ansia e scelte. Non è uno psicologo: la invita a parlarne con voi e, se c'è un pericolo, le dà Telefono Azzurro 19696 e il 112. Voi non leggete la chat: vedete solo i pensieri che sceglie di condividere e l'avviso "Ho bisogno di parlarvi".</p>
     <p class="small">${S.set?.ask_for_teen ? 'È attivo sulla schermata di Nicole: è lei che scrive, l\'assistente risponde come un amico.' : 'Non ancora attivo per Nicole.'}</p>
     ${th ? `<h3 class="tname" style="margin:14px 0 4px">Pensieri condivisi</h3>${th}` : ''}</div>` };
