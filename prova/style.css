@@ -366,3 +366,4 @@ textarea{padding:10px 12px;min-height:80px}
 .donebox[open] summary{margin-bottom:4px}
 .wishadd{margin-top:10px}.wishadd summary{list-style:none;display:flex;justify-content:center;align-items:center;cursor:pointer}
 .wishadd[open] summary{display:none}
+body:has(.tabbar) .fx-snd{bottom:calc(94px + env(safe-area-inset-bottom));width:34px;height:34px;font-size:15px;opacity:.75}
