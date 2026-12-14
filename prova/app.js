@@ -445,14 +445,21 @@ const speechChore = kid => (S.extra || []).find(c => c.extra === 'speech' && c.m
 const speechMin = kid => { const c = speechChore(kid); return Math.min(3, 1 + (c ? S.comps.filter(x => x.chore_id === c.id && x.status !== 'rejected').length : 0)); };
 const featOn = k => S.set?.[k] || S.me.role === 'parent';
 const FEATS = [['ask_for_teen', '💬 Ask me', 'chat privata con l\'assistente'], ['myspace_on', '✨ My Space', 'la sua bacheca personale'], ['deep_on', '🌌 Approfondimenti', '2 a settimana, 10 punti'], ['speech_on', '🎤 Il mio discorso', 'ogni 15 giorni, 30 punti']];
-function growCards(kid) {
+function deepView() {
+  const kid = S.me.role === 'parent' ? (S.members.find(x => x.id === S.pvKid) || S.me) : S.me;
+  return `<div class="pad teen card">${growCards(kid, 'deep')}<button class="btn ghost wide" style="margin-top:12px" data-v="${S.me.role === 'parent' ? (S.pvKid || 'par') : S.me.id}">← Indietro</button></div>`;
+}
+function growCards(kid, only) {
   const d = deepLoad(), doneN = deepComps(kid).length;
+  if (only !== 'deep' && featOn('deep_on')) { const sc = speechChore(kid), ss = sc ? chState(sc) : null, nx = ss && ss.st !== 'todo' ? addD(ss.last.done_on, sc.every_days) : null;
+    return `<button class="card spazio-cta deep-cta" data-v="deep"><span>🌌</span><div><div class="tname">Approfondimenti</div><div class="small">${Math.min(doneN, 2)} di 2 questa settimana · +10 pt</div></div></button>
+  ${sc && featOn('speech_on') ? `<button class="card spazio-cta speech-cta" data-v="discorso"><span>🎤</span><div><div class="tname">Il mio discorso</div><div class="small">${nx ? `Fatto! Il prossimo dal ${dIt(nx)}` : `Ogni 15 giorni · ${speechMin(kid)} minut${speechMin(kid) > 1 ? 'i' : 'o'} · +30 pt`}</div></div></button>` : ''}`; }
   const sc = speechChore(kid), ss = sc ? chState(sc) : null;
   const next = ss && ss.st !== 'todo' ? addD(ss.last.done_on, sc.every_days) : null;
   return `${featOn('deep_on') ? `<h2 class="sec">🌌 Approfondimenti <span class="small nw">${Math.min(doneN, 2)} di 2 questa settimana · +10 pt</span></h2>
   <div class="card deep">${doneN >= 2 && d.slots.every(x => x.done || x.i == null) ? '<div class="deep-slot done"><div class="deep-n">✨</div><div><div class="tname">Tutti e due fatti!</div><div class="small">Lunedì arrivano nuove proposte.</div></div></div>' : [0, 1].map(i => deepSlot(kid, d, i, doneN)).join('')}</div>
 ` : ''}
-  ${sc && featOn('speech_on') ? `<button class="card spazio-cta speech-cta" data-v="discorso"><span>🎤</span><div><div class="tname">Il mio discorso</div><div class="small">${next ? `Fatto! Il prossimo dal ${dIt(next)}` : `Ogni 15 giorni · ${speechMin(kid)} minut${speechMin(kid) > 1 ? 'i' : 'o'} · +30 pt e un regalo per il tuo obiettivo grande`}</div></div></button>` : ''}`;
+  ${sc && only !== 'deep' && featOn('speech_on') ? `<button class="card spazio-cta speech-cta" data-v="discorso"><span>🎤</span><div><div class="tname">Il mio discorso</div><div class="small">${next ? `Fatto! Il prossimo dal ${dIt(next)}` : `Ogni 15 giorni · ${speechMin(kid)} minut${speechMin(kid) > 1 ? 'i' : 'o'} · +30 pt e un regalo per il tuo obiettivo grande`}</div></div></button>` : ''}`;
 }
 // Prova del discorso
 const SPEECH_HI = m => `Ciao Nicole! 🎤 Ogni 15 giorni facciamo la Prova del discorso: un video corto, solo ${m} minut${m > 1 ? 'i' : 'o'}, in cui parli di una cosa che ti piace. Il video lo vedi solo tu, e decidi tu se mandarlo a mamma e babbo. Ti aiuto io a scegliere l'argomento e a prepararlo, con calma. Per iniziare: c'è una cosa di cui potresti parlare senza fatica? Anche piccola: una canzone, un posto, una serie, un sogno…`;
@@ -673,6 +680,7 @@ function render() {
   else if (S.view === 'spazio') body = spazioView();
   else if (S.view === 'myspace') body = myspaceView();
   else if (S.view === 'discorso') body = speechView();
+  else if (S.view === 'deep') body = deepView();
   else { const k = viewing() || S.me; body = (parent ? `<p class="peek">Stai vedendo lo schermo di ${esc(k.display_name)}. Se segni qualcosa da qui, vale come già approvato.</p>` : '') + (isLittle(k) ? kidView(k) : teenView(k)); }
   $('#main').innerHTML = bar + body;
   if (S.view === 'spazio' || S.view === 'discorso') { const c = document.getElementById('chat'); if (c) c.scrollTop = c.scrollHeight; }

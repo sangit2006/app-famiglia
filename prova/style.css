@@ -367,3 +367,4 @@ textarea{padding:10px 12px;min-height:80px}
 .wishadd{margin-top:10px}.wishadd summary{list-style:none;display:flex;justify-content:center;align-items:center;cursor:pointer}
 .wishadd[open] summary{display:none}
 body:has(.tabbar) .fx-snd{bottom:calc(94px + env(safe-area-inset-bottom));width:34px;height:34px;font-size:15px;opacity:.75}
+.deep-cta{background:linear-gradient(135deg,#1e1b4b,#4c1d95)!important;color:#fff}.deep-cta .small{color:rgba(255,255,255,.75)}
