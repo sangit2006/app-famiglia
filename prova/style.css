@@ -350,3 +350,19 @@ textarea{padding:10px 12px;min-height:80px}
 .sw{appearance:none;-webkit-appearance:none;width:50px;height:30px;border-radius:99px;background:#d4d4d8;position:relative;flex:none;cursor:pointer;transition:background .2s}
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0003;transition:transform .2s}
 .sw:checked{background:linear-gradient(135deg,#ff7a45,#ff4f8b)}.sw:checked::after{transform:translateX(20px)}
+
+/* Nicole: schede in basso (less is more) */
+.teen.tabbed{padding-bottom:96px}
+.tab-h{font-size:26px;font-weight:800;margin:6px 2px 14px;letter-spacing:-.02em}
+.tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));z-index:20;display:flex;gap:4px;width:min(520px,calc(100% - 20px));padding:6px;border-radius:24px;background:rgba(20,16,40,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 10px 30px rgba(40,20,90,.35)}
+.tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:54px;border-radius:18px;color:rgba(255,255,255,.7);font-size:12px;font-weight:700;transition:background .25s,color .25s,transform .2s}
+.tabbar button span{font-size:22px;line-height:1;transition:transform .25s}
+.tabbar button[aria-current=page]{background:linear-gradient(135deg,#ff6fb5,#8b5cf6);color:#fff}
+.tabbar button[aria-current=page] span{transform:scale(1.15) translateY(-1px)}
+.tabbar button:active{transform:scale(.94)}
+.donebox{margin-top:14px;border-radius:16px;background:rgba(139,92,246,.07);padding:4px 12px}
+.donebox summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--mut,#6b6680);list-style:none}
+.donebox summary::-webkit-details-marker,.wishadd summary::-webkit-details-marker{display:none}
+.donebox[open] summary{margin-bottom:4px}
+.wishadd{margin-top:10px}.wishadd summary{list-style:none;display:flex;justify-content:center;align-items:center;cursor:pointer}
+.wishadd[open] summary{display:none}
