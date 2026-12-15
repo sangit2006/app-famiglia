@@ -140,7 +140,8 @@ function teenView(kid) {
     const lab = late > 0 ? `in ritardo di ${late} ${late > 1 ? 'giorni' : 'giorno'}` : late === 0 ? 'da fare oggi' : `ogni ${c.every_days} giorni`;
     return `<div class="fresh"><i style="width:${Math.max(8, r * 100)}%;background:${col}"></i></div><div class="small">${lab}</div>`;
   };
-  const rows = S.chores.filter(c => c.member_id === kid.id && !c.auto && !(c.source_key && c.due_on < today() && chState(c).st === 'todo')).sort((a, b) => (a.due_on || '9').localeCompare(b.due_on || '9') || a.sort - b.sort).map(c => {
+  const list = S.chores.filter(c => c.member_id === kid.id && !c.auto && !(c.source_key && c.due_on < today() && chState(c).st === 'todo')).sort((a, b) => (a.due_on || '9').localeCompare(b.due_on || '9') || a.sort - b.sort);
+  const row = c => {
     const s = chState(c), o = S.open === c.id && s.st === 'todo';
     const ck = S.checks[c.id] || [], steps = c.steps || [];
     const all = ck.filter(Boolean).length === steps.length;
@@ -154,25 +155,31 @@ function teenView(kid) {
       ${c.needs_photo ? `<div class="photo">${ph ? `<img src="${ph.url}" alt="Foto della prova">` : ''}<label>${ph ? 'Cambia foto' : 'Aggiungi foto come prova'}<input type="file" accept="image/*" data-ph="${c.id}"></label></div>` : ''}
       ${c.points ? `<label class="tog"><input type="checkbox" data-self="${c.id}" ${S.self[c.id] ? 'checked' : ''}>L'ho fatto senza che me lo chiedessero (punti ×${SET().spontaneous_multiplier})</label>` : ''}
       <button class="btn acc" data-done="${c.id}" ${can && !S.busy ? '' : 'disabled'}>Segna come fatto</button></div>` : ''}</div>`;
-  }).join('');
+  };
+  const todo = list.filter(c => chState(c).st === 'todo'), done = list.filter(c => chState(c).st !== 'todo');
   const doneToday = S.chores.filter(c => c.member_id === kid.id && !c.auto && chState(c).st !== 'todo' && chState(c).last?.done_on === today()).length;
-  return `<div class="pad teen card">
-  <div class="hero"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>
+  const perme = FULL && mine ? [
+    featOn('ask_for_teen') ? `<button class="card spazio-cta" data-v="spazio"><span>💬</span><div><div class="tname">Ask me</div><div class="small">Chiedimi quello che vuoi. Privato: mamma e babbo non leggono nulla</div></div></button>` : '',
+    growCards(kid).trim(),
+    featOn('myspace_on') ? `<button class="card spazio-cta ms-cta" data-v="myspace"><span>✨</span><div><div class="tname">My Space</div><div class="small">${msEmpty(msLoad()) ? 'Uno spazio tutto tuo, da riempire quando vuoi' : 'Il tuo angolo personale'}</div></div></button>` : ''].join('') : '';
+  const tabs = [['oggi', '☀️', 'Oggi'], ['scuola', '📚', 'Scuola'], ['obiettivi', '🎯', 'Obiettivi'], ...(perme ? [['perme', '✨', 'Per me']] : [])];
+  let tab = S.tab || 'oggi'; if (!tabs.some(t => t[0] === tab)) tab = 'oggi';
+  const hero = `<div class="hero"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i>
   <div class="head"><svg class="ring" viewBox="0 0 96 96"><circle cx="48" cy="48" r="40" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="9"/><circle class="arc" cx="48" cy="48" r="40" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-dasharray="${C * xp / 100} ${C}" style="--full:${C * xp / 100}px;--c:${C}px" transform="rotate(-90 48 48)"/><text x="48" y="45" text-anchor="middle" font-size="12" fill="rgba(255,255,255,.85)" font-family="Manrope">livello</text><text x="48" y="66" text-anchor="middle" font-size="26" font-weight="800" fill="#fff" font-family="Manrope">${lvl}</text></svg>
-  <div><h1 class="h1">Ciao ${esc(kid.display_name)} ${doneToday >= 3 ? '🔥' : '👋'}</h1><div class="stat"><span><b>${xp}</b> / 100 per il livello ${lvl + 1}</span><span><b>${p.points}</b> punti</span></div>
-  ${doneToday ? `<div class="chipline"><span class="chipx">✓ ${doneToday} fatte oggi</span></div>` : ''}</div></div></div>
-  <div class="card goal" style="margin-top:18px"><div class="nums"><span class="tname">Questa settimana</span><span class="small nw">riparte lunedì</span></div>
+  <div><h1 class="h1">Ciao ${esc(kid.display_name)} ${doneToday >= 3 ? '🔥' : '👋'}</h1><div class="stat"><span><b>${p.points}</b> punti</span><span><b>${p.week_points}</b> questa settimana</span></div></div></div></div>`;
+  let body;
+  if (tab === 'oggi') body = `${hero}${phoneLine(kid)}
+  <h2 class="sec">${todo.length ? `Da fare <span class="small nw">${todo.length}</span>` : 'Tutto fatto per oggi ✨'}</h2><div>${todo.map(row).join('') || '<p class="empty">Niente da fare. Goditela!</p>'}</div>
+  ${done.length ? `<details class="donebox"><summary>✓ Fatte (${done.length})${p.pending ? ` · +${p.pending} punti in attesa` : ''}</summary>${done.map(row).join('')}</details>` : ''}`;
+  else if (tab === 'scuola') body = `<h1 class="tab-h">📚 Scuola</h1>${registro(kid, S.me.role === 'parent') || '<p class="empty">Il registro arriva alle 14 e alle 20.</p>'}`;
+  else if (tab === 'obiettivi') body = `<h1 class="tab-h">🎯 Obiettivi</h1>
+  <div class="card goal"><div class="nums"><span class="tname">Questa settimana</span><span class="small nw">riparte lunedì</span></div>
    <div class="nums"><span class="big">${p.week_points} <span class="small">punti</span></span></div>
    ${p.pending ? `<div class="small">+${p.pending} in attesa di approvazione</div>` : ''}${p.lost ? `<div class="small">−${p.lost} per giorni saltati</div>` : ''}</div>
-  ${phoneLine(kid)}
-  <h2 class="sec">Mansioni e compiti</h2><div>${rows || '<p class="empty">Nessuna mansione</p>'}</div>
-  ${registro(kid, S.me.role === 'parent')}
-  ${goalCards(kid)}
-  ${teenWishes(kid, p)}
-  ${FULL && pv ? `<p class="peek" style="margin-top:18px">👀 Anteprima delle novità di Nicole: voi le vedete tutte, lei solo quelle accese (${FEATS.filter(([k]) => S.set?.[k]).map(f => f[1]).join(', ') || 'per ora nessuna'}). Quello che provate qui resta su questo telefono: le sue chat e il suo My Space sono solo sul suo telefono e non si vedono mai. Le accendete e spegnete nella sezione Genitori.</p>` : ''}
-  ${FULL && featOn('ask_for_teen') && mine ? `<button class="card spazio-cta" data-v="spazio"><span>💬</span><div><div class="tname">Ask me</div><div class="small">Chiedimi quello che vuoi. Privato: mamma e babbo non leggono nulla</div></div></button>` : ''}
-  ${FULL && mine ? growCards(kid) : ''}
-  ${FULL && mine && featOn('myspace_on') ? `<button class="card spazio-cta ms-cta" data-v="myspace"><span>✨</span><div><div class="tname">My Space</div><div class="small">${msEmpty(msLoad()) ? 'Uno spazio tutto tuo, da riempire quando vuoi' : 'Il tuo angolo personale'}</div></div></button>` : ''}</div>`;
+  ${goalCards(kid)}${teenWishes(kid, p)}`;
+  else body = `<h1 class="tab-h">✨ Per me</h1>${pv ? `<p class="peek">👀 Anteprima: voi vedete tutto, Nicole solo quello acceso (${FEATS.filter(([k]) => S.set?.[k]).map(f => f[1]).join(', ') || 'per ora nessuna'}). Si accende e spegne nella sezione Genitori.</p>` : ''}${perme}`;
+  return `<div class="pad teen card tabbed">${body}</div>
+  <nav class="tabbar" aria-label="Sezioni">${tabs.map(([k, ic, n]) => `<button data-tab="${k}" aria-current="${k === tab ? 'page' : 'false'}"><span>${ic}</span>${n}</button>`).join('')}</nav>`;
 }
 
 // ---------- desideri ----------
@@ -201,9 +208,9 @@ function teenWishes(kid, p) {
       ${w.status === 'priced' && !miss ? `<button class="btn acc" data-wclaim="${w.id}">Lo voglio</button>` : w.status === 'new' ? `<button class="del" data-wdel="${w.id}">Togli</button>` : '<span></span>'}</div>`;
   };
   return `<h2 class="sec">I miei desideri</h2><div class="card">${ws.map(row).join('') || '<p class="empty">Scrivi qui le cose che vorresti. Mamma e babbo decidono quanti punti servono.</p>'}
-    <form data-wish="${kid.id}" style="margin-top:10px"><label class="lab">Cosa vorresti</label><input type="text" name="title" required maxlength="80" placeholder="Es. Concerto, felpa, cena fuori">
+    <details class="wishadd"><summary class="btn ghost wide">＋ Aggiungi un desiderio</summary><form data-wish="${kid.id}" style="margin-top:10px"><label class="lab">Cosa vorresti</label><input type="text" name="title" required maxlength="80" placeholder="Es. Concerto, felpa, cena fuori">
     <label class="lab">Link (facoltativo)</label><input type="url" name="link" maxlength="400" placeholder="https://…">
-    <button class="btn acc wide" style="margin-top:10px">Aggiungi desiderio</button></form></div>`;
+    <button class="btn acc wide" style="margin-top:10px">Aggiungi desiderio</button></form></details></div>`;
 }
 function parWishes() {
   const who = id => S.members.find(m => m.id === id);
@@ -438,14 +445,21 @@ const speechChore = kid => (S.extra || []).find(c => c.extra === 'speech' && c.m
 const speechMin = kid => { const c = speechChore(kid); return Math.min(3, 1 + (c ? S.comps.filter(x => x.chore_id === c.id && x.status !== 'rejected').length : 0)); };
 const featOn = k => S.set?.[k] || S.me.role === 'parent';
 const FEATS = [['ask_for_teen', '💬 Ask me', 'chat privata con l\'assistente'], ['myspace_on', '✨ My Space', 'la sua bacheca personale'], ['deep_on', '🌌 Approfondimenti', '2 a settimana, 10 punti'], ['speech_on', '🎤 Il mio discorso', 'ogni 15 giorni, 30 punti']];
-function growCards(kid) {
+function deepView() {
+  const kid = S.me.role === 'parent' ? (S.members.find(x => x.id === S.pvKid) || S.me) : S.me;
+  return `<div class="pad teen card">${growCards(kid, 'deep')}<button class="btn ghost wide" style="margin-top:12px" data-v="${S.me.role === 'parent' ? (S.pvKid || 'par') : S.me.id}">← Indietro</button></div>`;
+}
+function growCards(kid, only) {
   const d = deepLoad(), doneN = deepComps(kid).length;
+  if (only !== 'deep' && featOn('deep_on')) { const sc = speechChore(kid), ss = sc ? chState(sc) : null, nx = ss && ss.st !== 'todo' ? addD(ss.last.done_on, sc.every_days) : null;
+    return `<button class="card spazio-cta deep-cta" data-v="deep"><span>🌌</span><div><div class="tname">Approfondimenti</div><div class="small">${Math.min(doneN, 2)} di 2 questa settimana · +10 pt</div></div></button>
+  ${sc && featOn('speech_on') ? `<button class="card spazio-cta speech-cta" data-v="discorso"><span>🎤</span><div><div class="tname">Il mio discorso</div><div class="small">${nx ? `Fatto! Il prossimo dal ${dIt(nx)}` : `Ogni 15 giorni · ${speechMin(kid)} minut${speechMin(kid) > 1 ? 'i' : 'o'} · +30 pt`}</div></div></button>` : ''}`; }
   const sc = speechChore(kid), ss = sc ? chState(sc) : null;
   const next = ss && ss.st !== 'todo' ? addD(ss.last.done_on, sc.every_days) : null;
   return `${featOn('deep_on') ? `<h2 class="sec">🌌 Approfondimenti <span class="small nw">${Math.min(doneN, 2)} di 2 questa settimana · +10 pt</span></h2>
   <div class="card deep">${doneN >= 2 && d.slots.every(x => x.done || x.i == null) ? '<div class="deep-slot done"><div class="deep-n">✨</div><div><div class="tname">Tutti e due fatti!</div><div class="small">Lunedì arrivano nuove proposte.</div></div></div>' : [0, 1].map(i => deepSlot(kid, d, i, doneN)).join('')}</div>
 ` : ''}
-  ${sc && featOn('speech_on') ? `<button class="card spazio-cta speech-cta" data-v="discorso"><span>🎤</span><div><div class="tname">Il mio discorso</div><div class="small">${next ? `Fatto! Il prossimo dal ${dIt(next)}` : `Ogni 15 giorni · ${speechMin(kid)} minut${speechMin(kid) > 1 ? 'i' : 'o'} · +30 pt e un regalo per il tuo obiettivo grande`}</div></div></button>` : ''}`;
+  ${sc && only !== 'deep' && featOn('speech_on') ? `<button class="card spazio-cta speech-cta" data-v="discorso"><span>🎤</span><div><div class="tname">Il mio discorso</div><div class="small">${next ? `Fatto! Il prossimo dal ${dIt(next)}` : `Ogni 15 giorni · ${speechMin(kid)} minut${speechMin(kid) > 1 ? 'i' : 'o'} · +30 pt e un regalo per il tuo obiettivo grande`}</div></div></button>` : ''}`;
 }
 // Prova del discorso
 const SPEECH_HI = m => `Ciao Nicole! 🎤 Ogni 15 giorni facciamo la Prova del discorso: un video corto, solo ${m} minut${m > 1 ? 'i' : 'o'}, in cui parli di una cosa che ti piace. Il video lo vedi solo tu, e decidi tu se mandarlo a mamma e babbo. Ti aiuto io a scegliere l'argomento e a prepararlo, con calma. Per iniziare: c'è una cosa di cui potresti parlare senza fatica? Anche piccola: una canzone, un posto, una serie, un sogno…`;
@@ -666,6 +680,7 @@ function render() {
   else if (S.view === 'spazio') body = spazioView();
   else if (S.view === 'myspace') body = myspaceView();
   else if (S.view === 'discorso') body = speechView();
+  else if (S.view === 'deep') body = deepView();
   else { const k = viewing() || S.me; body = (parent ? `<p class="peek">Stai vedendo lo schermo di ${esc(k.display_name)}. Se segni qualcosa da qui, vale come già approvato.</p>` : '') + (isLittle(k) ? kidView(k) : teenView(k)); }
   $('#main').innerHTML = bar + body;
   if (S.view === 'spazio' || S.view === 'discorso') { const c = document.getElementById('chat'); if (c) c.scrollTop = c.scrollHeight; }
@@ -729,6 +744,7 @@ function makeCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Array
 document.addEventListener('click', async e => {
   const el = e.target.closest('button'); if (!el) return; const d = el.dataset;
   if (d.v) { S.view = d.v; S.open = null; render(); scrollTo({ top: 0 }); return; }
+  if (d.tab) { S.tab = d.tab; S.open = null; render(); scrollTo({ top: 0 }); return; }
   if (d.logout !== undefined) { await sb.auth.signOut(); location.reload(); return; }
   if (d.kt) {
     const c = S.chores.find(x => x.id === d.kt), s = chState(c), kid = S.members.find(m => m.id === c.member_id);
