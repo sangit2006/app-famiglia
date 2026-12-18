@@ -661,7 +661,7 @@ function parView() {
   <div class="edit" style="border:0;margin-top:10px"><div><div class="tname">Entra anche da un altro telefono o computer</div><div class="small">Senza email: mostra un codice e lo scrivi sull'altro dispositivo.</div></div><button class="btn ghost" data-pair="${S.me.id}">Codice</button></div>
   ${pairBox(S.me)}
   ${FULL ? parBeta().talks : ''}
-  <h2 class="sec">Da approvare ${pend.length ? '(' + pend.length + ')' : ''}</h2><div class="card">${ap}</div>
+  <h2 class="sec">Da approvare ${pend.length ? '(' + pend.length + ')' : ''}</h2><div class="card">${ap}</div><p class="small" style="margin:6px 4px 0">Quello che resta qui si approva da solo alle 12 del giorno dopo.</p>
   ${parWishes()}
   ${FULL ? parBeta().html : ''}
   <h2 class="sec">Questa settimana</h2><div class="week">${week}</div>
