@@ -21,7 +21,7 @@ function party(txt) {
 }
 
 // ---------- stato ----------
-const S = { phone: [], argo: [], argoRun: null, me: null, members: [], chores: [], comps: [], pts: {}, view: null, open: null, checks: {}, self: {}, photos: {}, photoUrls: {}, pair: null, newIcon: 'bed', busy: false, set: null, wishes: [], goals: [], savings: [], edit: null, goalKind: 'short', talks: [], thoughts: [], chat: null, chatBusy: false, chatRisk: false };
+const S = { notes: {}, phone: [], argo: [], argoRun: null, me: null, members: [], chores: [], comps: [], pts: {}, view: null, open: null, checks: {}, self: {}, photos: {}, photoUrls: {}, pair: null, newIcon: 'bed', busy: false, set: null, wishes: [], goals: [], savings: [], edit: null, goalKind: 'short', talks: [], thoughts: [], chat: null, chatBusy: false, chatRisk: false };
 // Impostazioni e obiettivi solo nella versione di prova finché non arriva l'ok
 const FULL = true; // dal 13 dic tutto in uso (prima: solo in /prova/)
 const SET = () => S.set || { phone_points: 10, phone_homework_points: 20, argo_homework_points: 10, spontaneous_multiplier: 2 };
@@ -128,11 +128,17 @@ function kidView(kid) {
 }
 
 const emo = c => c.source_key ? '📚' : /camera|letto/i.test(c.title) ? '🛏️' : /bagno/i.test(c.title) ? '🛁' : /denti/i.test(c.title) ? '🪥' : /lavastov|piatti|tavol|apparecch/i.test(c.title) ? '🍽️' : /studi/i.test(c.title) ? '📖' : /duolingo|ingles|lingu/i.test(c.title) ? '🦉' : /lavatric|panni|vestit/i.test(c.title) ? '👕' : /spesa/i.test(c.title) ? '🛒' : /macchina|auto/i.test(c.title) ? '🚗' : '✨';
+const stepsOf = c => (c.steps && c.steps.length) ? c.steps : c.source_key ? ['Fatto', 'Ripassato'] : [];
+const SUBJ = [[/^ITALIANO/i, '#ef4444'], [/^MATEMATICA/i, '#3b82f6'], [/^FRANCESE/i, '#8b5cf6'], [/^INGLESE/i, '#0ea5e9'], [/^STORIA/i, '#f59e0b'], [/^GEOGRAFIA/i, '#10b981'], [/^SCIENZE/i, '#22c55e'], [/^ARTE/i, '#ec4899'], [/^EDUCAZIONE/i, '#64748b']];
+const subjCol = t => (SUBJ.find(([r]) => r.test(t)) || [0, '#a855f7'])[1];
+const areaOf = c => c.source_key || /studi|compit|duolingo|ingles|lingu|lettur|libro|verific|ripass/i.test(c.title) ? 'scuola' : /denti|doccia|capelli|crema|pelle|medicin|pigiama|lavarsi/i.test(c.title) ? 'cura' : 'casa';
 function teenView(kid) {
   const pv = S.me.role === 'parent'; if (pv) S.pvKid = kid.id; const mine = S.me.id === kid.id || pv;
   const p = S.pts[kid.id] || { points: 0, pending: 0, week_points: 0 };
   const lvl = Math.max(1, Math.floor(p.points / 100) + 1), xp = Math.max(0, p.points % 100), C = 2 * Math.PI * 40;
   const fresh = (c, s) => {
+    if (c.due_on && s.st === 'todo') { const n = days(today(), c.due_on), col = n <= 1 ? 'var(--bad)' : n <= 3 ? 'var(--warn)' : 'var(--ok)';
+      return `<div class="fresh"><i style="width:${Math.max(10, 100 - Math.min(n, 7) / 7 * 90)}%;background:${col}"></i></div>`; }
     if (!c.every_days || c.every_days === 1) return '';
     const ago = s.ago ?? c.every_days, r = Math.min(1, ago / (c.every_days * 1.5));
     const col = r < .5 ? 'var(--ok)' : r < .8 ? 'var(--warn)' : 'var(--bad)';
@@ -143,16 +149,18 @@ function teenView(kid) {
   const list = S.chores.filter(c => c.member_id === kid.id && !c.auto && !(c.source_key && c.due_on < today() && chState(c).st === 'todo')).sort((a, b) => (a.due_on || '9').localeCompare(b.due_on || '9') || a.sort - b.sort);
   const row = (c, quick) => {
     const s = chState(c), o = S.open === c.id && s.st === 'todo';
-    const ck = S.checks[c.id] || [], steps = c.steps || [];
+    const ck = S.checks[c.id] || [], steps = stepsOf(c);
     const all = ck.filter(Boolean).length === steps.length;
     const needPhoto = c.needs_photo && S.me.role !== 'parent';
-    const ph = S.photos[c.id], can = all && (!needPhoto || ph);
+    const isStudy = /studi/i.test(c.title) && !c.source_key, hwT = isStudy ? S.chores.filter(x => x.member_id === c.member_id && x.source_key && x.due_on === addD(today(), 1)) : [];
+    const ph = S.photos[c.id], can = all && (!needPhoto || ph) && (!isStudy || (S.notes[c.id] || '').trim().length > 2);
     const dbl = S.self[c.id] ? SET().spontaneous_multiplier : 1;
     return `<div class="row ${quick ? 'qrow' : ''}">${quick && s.st === 'todo' ? `<button class="qck" data-quick="${c.id}" aria-label="Segna ${esc(c.title)} come fatta"><span>${emo(c)}</span></button>` : `<span class="emo ${s.st}${quick ? ' qdone' : ''}" aria-hidden="true">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '⏳' : emo(c)}</span>`}<span class="dot ${s.st} hide">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '…' : ''}</span>
-    <button style="text-align:left" data-open="${c.id}" aria-expanded="${o}"><div class="tname">${esc(c.title)}</div>${c.due_on && s.st === 'todo' ? `<div class="small">per ${dIt(c.due_on)}</div>` : ''}${s.st === 'wait' ? '<div class="small">In attesa di mamma o babbo</div>' : s.st === 'ok' ? '<div class="small">Fatto</div>' : fresh(c, s)}</button>
+    <button style="text-align:left" data-open="${c.id}" aria-expanded="${o}"><div class="tname">${c.source_key && /^[A-ZÀ-Ü ]+:/.test(c.title) ? `<span class="subj" style="--sc:${subjCol(c.title)}">${esc(c.title.split(':')[0].toLowerCase())}</span>${esc(c.title.slice(c.title.indexOf(':') + 1).trim())}` : esc(c.title)}</div>${!quick && c.due_on && s.st === 'todo' ? `<div class="small">per ${dIt(c.due_on)}</div>` : ''}${quick && (c.every_days || 0) > 1 ? `<div class="small">ogni ${c.every_days === 7 ? 'settimana' : c.every_days + ' giorni'}</div>` : ''}${s.st === 'wait' ? '<div class="small">In attesa di mamma o babbo</div>' : s.st === 'ok' ? '<div class="small">Fatto</div>' : fresh(c, s)}</button>
     <span class="pts">${c.points ? '+' + (s.last ? s.last.points : c.points * dbl) : c.missed_penalty ? '<span class="small">se salti −' + c.missed_penalty + '</span>' : '0'}</span>
     ${o ? `<div class="open">${steps.map((t, i) => `<label class="step"><input type="checkbox" data-ck="${c.id}:${i}" ${ck[i] ? 'checked' : ''}>${esc(t)}</label>`).join('')}
       ${c.needs_photo ? `<div class="photo">${ph ? `<img src="${ph.url}" alt="Foto della prova">` : ''}<label>${ph ? 'Cambia foto' : 'Aggiungi foto come prova'}<input type="file" accept="image/*" data-ph="${c.id}"></label></div>` : ''}
+      ${isStudy ? `<div class="study"><label class="lab">Cosa hai studiato?</label>${hwT.length ? `<div class="chips">${hwT.map(x => `<button type="button" class="chipb" data-studyadd="${c.id}" data-t="${esc(x.title.split(':')[0])}">+ ${esc(x.title.split(':')[0].toLowerCase())}</button>`).join('')}</div>` : '<div class="small">Domani non ci sono compiti: scrivi cosa hai ripassato o studiato.</div>'}<textarea data-note="${c.id}" rows="2" maxlength="400" placeholder="Es. Francese: esercizi p. 216; ripasso verbi">${esc(S.notes[c.id] || '')}</textarea></div>` : ''}
       ${c.points ? `<label class="tog"><input type="checkbox" data-self="${c.id}" ${S.self[c.id] ? 'checked' : ''}>L'ho fatto senza che me lo chiedessero (punti ×${SET().spontaneous_multiplier})</label>` : ''}
       <button class="btn acc" data-done="${c.id}" ${can && !S.busy ? '' : 'disabled'}>Segna come fatto</button></div>` : ''}</div>`;
   };
@@ -168,16 +176,28 @@ function teenView(kid) {
   <div class="head"><svg class="ring" viewBox="0 0 96 96"><circle cx="48" cy="48" r="40" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="9"/><circle class="arc" cx="48" cy="48" r="40" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-dasharray="${C * xp / 100} ${C}" style="--full:${C * xp / 100}px;--c:${C}px" transform="rotate(-90 48 48)"/><text x="48" y="45" text-anchor="middle" font-size="12" fill="rgba(255,255,255,.85)" font-family="Manrope">livello</text><text x="48" y="66" text-anchor="middle" font-size="26" font-weight="800" fill="#fff" font-family="Manrope">${lvl}</text></svg>
   <div><h1 class="h1">Ciao ${esc(kid.display_name)} ${doneToday >= 3 ? '🔥' : '👋'}</h1><div class="stat"><span><b>${p.points}</b> punti</span><span><b>${p.week_points}</b> questa settimana</span></div></div></div></div>`;
   let body;
-  if (tab === 'oggi') { const tmw = addD(today(), 1); const isD = c => ((c.every_days || 1) === 1 && !c.source_key && !c.due_on) || (c.source_key && c.due_on === tmw);
-    const daily = list.filter(isD), dd = daily.filter(c => chState(c).st !== 'todo').length;
-    const isW = c => !isD(c) && !c.source_key && !c.due_on, weekly = list.filter(isW), wd = weekly.filter(c => chState(c).st !== 'todo').length;
-    const oTodo = todo.filter(c => !isD(c) && !isW(c)), oDone = done.filter(c => !isD(c) && !isW(c));
-    body = `${hero}
-  ${daily.length ? `<div class="daily ${dd === daily.length ? 'all' : ''}"><div class="daily-h"><span>☀️ Oggi</span><b>${dd} di ${daily.length}</b></div><div class="meter"><i style="width:${dd / daily.length * 100}%"></i></div>${daily.map(c => row(c, 1)).join('')}${dd === daily.length ? '<p class="daily-ok">Tutto fatto per oggi ✨</p>' : ''}</div>` : ''}
-  ${weekly.length ? `<div class="daily weekly ${wd === weekly.length ? 'all' : ''}"><div class="daily-h"><span>📅 Questa settimana</span><b>${wd} di ${weekly.length}</b></div><div class="meter"><i style="width:${wd / weekly.length * 100}%"></i></div>${weekly.map(c => row(c, 1)).join('')}</div>` : ''}
-  ${phoneLine(kid)}
-  ${oTodo.length ? `<h2 class="sec">📚 Compiti <span class="small nw">${oTodo.length}</span></h2><div>${oTodo.map(row).join('')}</div>` : ''}
-  ${oDone.length ? `<details class="donebox"><summary>✓ Fatte (${oDone.length})${p.pending ? ` · +${p.pending} punti in attesa` : ''}</summary>${oDone.map(row).join('')}</details>` : ''}`; }
+  if (tab === 'oggi') {
+    const by = a => list.filter(c => areaOf(c) === a).sort((x, y) => (x.every_days || 99) - (y.every_days || 99));
+    const area = (key, ic, name, items, extra = '') => {
+      if (!items.length && !extra) return '';
+      const n = items.filter(c => chState(c).st !== 'todo').length, open = items.filter(c => chState(c).st === 'todo'), shut = items.filter(c => chState(c).st !== 'todo');
+      return `<section class="area a-${key} ${items.length && n === items.length ? 'all' : ''}"><div class="daily-h"><span>${ic} ${name}</span>${items.length ? `<b>${n} di ${items.length}</b>` : ''}</div>${items.length ? `<div class="meter"><i style="width:${n / items.length * 100}%"></i></div>` : ''}
+      ${open.map(c => row(c, 1)).join('')}${items.length && !open.length ? '<p class="daily-ok">Tutto fatto ✨</p>' : ''}${extra}
+      ${shut.length && open.length ? `<details class="donebox"><summary>✓ Fatte (${shut.length})</summary>${shut.map(c => row(c, 1)).join('')}</details>` : shut.length ? shut.map(c => row(c, 1)).join('') : ''}</section>`;
+    };
+    const sc = by('scuola'), scDaily = sc.filter(c => !c.due_on), hw = sc.filter(c => c.due_on);
+    const dayLab = d => { const n = days(today(), d); return n <= 0 ? 'Per oggi' : n === 1 ? 'Per domani' : 'Per ' + dIt(d); };
+    const hwOpen = hw.filter(c => chState(c).st === 'todo'), dues = [...new Set(hwOpen.map(c => c.due_on))];
+    const hwHtml = dues.map(d => `<div class="dueh ${days(today(), d) <= 1 ? 'soon' : ''}">${dayLab(d)}</div>${hwOpen.filter(c => c.due_on === d).map(c => row(c, 1)).join('')}`).join('');
+    const addHw = mine ? `<details class="wishadd hwadd"><summary class="btn ghost wide">＋ Aggiungi un compito</summary><form data-hw="${kid.id}" style="margin-top:8px"><input type="text" name="t" required maxlength="160" placeholder="Es. Matematica: es. 5-8 pag. 40"><label class="lab">Per quando</label><input type="date" name="d" required min="${today()}" value="${addD(today(), 1)}"><button class="btn acc wide" style="margin-top:8px">Aggiungi</button></form></details>` : '';
+    const scuolaItems = [...scDaily, ...hw];
+    const scN = scuolaItems.filter(c => chState(c).st !== 'todo').length, hwDone = hw.filter(c => chState(c).st !== 'todo');
+    const scuola = `<section class="area a-scuola ${scuolaItems.length && scN === scuolaItems.length ? 'all' : ''}"><div class="daily-h"><span>📚 Scuola</span>${scuolaItems.length ? `<b>${scN} di ${scuolaItems.length}</b>` : ''}</div>${scuolaItems.length ? `<div class="meter"><i style="width:${scN / scuolaItems.length * 100}%"></i></div>` : ''}
+      ${scDaily.length ? `<div class="dueh">Oggi</div>${scDaily.map(c => row(c, 1)).join('')}` : ''}${hwHtml}${!hwOpen.length && hw.length ? '<p class="daily-ok">Compiti tutti fatti ✨</p>' : ''}${addHw}
+      ${hwDone.length ? `<details class="donebox"><summary>✓ Compiti fatti (${hwDone.length})</summary>${hwDone.map(c => row(c, 1)).join('')}</details>` : ''}</section>`;
+    body = `${hero}${scuola}${area('cura', '🪥', 'Cura di te', by('cura'))}${area('casa', '🏠', 'Casa', by('casa'))}
+  <section class="area a-tel"><div class="daily-h"><span>📱 Telefono</span></div>${phoneLine(kid)}</section>
+  ${p.pending ? `<p class="small" style="text-align:center;margin-top:10px">+${p.pending} punti in attesa di mamma e babbo</p>` : ''}`; }
   else if (tab === 'scuola') body = `<h1 class="tab-h">📚 Scuola</h1>${registro(kid, S.me.role === 'parent') || '<p class="empty">Il registro arriva alle 14 e alle 20.</p>'}`;
   else if (tab === 'obiettivi') body = `<h1 class="tab-h">🎯 Obiettivi</h1>
   <div class="card goal"><div class="nums"><span class="tname">Questa settimana</span><span class="small nw">riparte lunedì</span></div>
@@ -634,7 +654,7 @@ function parView() {
     const k = name(x.member_id), c = chore(x.chore_id), little = isLittle(k);
     return `<div class="appr"><span class="av" style="background:${k?.color || '#888'}">${esc(k?.display_name[0])}</span>
     <div><div class="tname">${esc(c?.title || 'Mansione')} <span class="nw" style="color:var(--acc)">+${x.points}</span></div>
-    <div class="small">${esc(k?.display_name)} · ${x.done_on === today() ? 'oggi' : new Date(x.done_on).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })} ${x.spontaneous ? '<span class="tag">di sua iniziativa ×2</span>' : ''}</div>
+    <div class="small">${esc(k?.display_name)} · ${x.done_on === today() ? 'oggi' : new Date(x.done_on).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })} ${x.spontaneous ? '<span class="tag">di sua iniziativa ×2</span>' : ''}</div>${x.note ? `<div class="note-q">📝 ${esc(x.note)}</div>` : ''}
     ${x.photo_path ? (S.photoUrls[x.photo_path] ? `<a href="${S.photoUrls[x.photo_path]}" target="_blank" rel="noopener"><img src="${S.photoUrls[x.photo_path]}" alt="Foto inviata"></a>` : '<div class="small">Foto in caricamento…</div>') : ''}</div>
     <div class="acts"><button class="btn acc" data-ok="${x.id}">Approva</button><button class="btn ghost" data-no="${x.id}">Non ancora</button></div></div>`;
   }).join('') : '<p class="empty">Tutto approvato. Bel lavoro, famiglia.</p>';
@@ -728,9 +748,9 @@ async function markDone(c, kid) {
       const { error } = await sb.storage.from('prove').upload(photo_path, ph.blob, { contentType: 'image/jpeg' });
       if (error) throw error;
     }
-    const { error } = await sb.from('completions').insert({ chore_id: c.id, member_id: kid.id, spontaneous: !!S.self[c.id], photo_path });
+    const { error } = await sb.from('completions').insert({ chore_id: c.id, member_id: kid.id, spontaneous: !!S.self[c.id], photo_path, note: (S.notes[c.id] || '').trim() || null });
     if (error) throw error;
-    delete S.photos[c.id]; delete S.checks[c.id]; delete S.self[c.id]; S.open = null;
+    delete S.photos[c.id]; delete S.checks[c.id]; delete S.self[c.id]; delete S.notes[c.id]; S.open = null;
     party(isLittle(kid) ? (c.points ? 'Evviva!' : 'Brava!') : 'Fatto!');
     await refresh();
   } catch (e) { toast(/Già segnata/.test(e.message) ? 'Già segnata oggi' : 'Non sono riuscito a salvare. Riprova.'); }
@@ -759,8 +779,9 @@ document.addEventListener('click', async e => {
     await markDone(c, kid); return;
   }
   if (d.open) { const c = S.chores.find(x => x.id === d.open); if (chState(c).st !== 'todo') return; S.open = S.open === c.id ? null : c.id; render(); return; }
+  if (d.studyadd) { const cur = (S.notes[d.studyadd] || '').trim(); if (!cur.toLowerCase().includes(d.t.toLowerCase())) S.notes[d.studyadd] = (cur ? cur + '; ' : '') + d.t.charAt(0) + d.t.slice(1).toLowerCase() + ': '; render(); const t = document.querySelector(`[data-note="${d.studyadd}"]`); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } return; }
   if (d.quick) { const c = S.chores.find(x => x.id === d.quick); if (!c) return;
-    if ((c.steps || []).length || (c.needs_photo && S.me.role !== 'parent')) { S.open = c.id; render(); document.querySelector(`[data-open="${c.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    if (stepsOf(c).length || (c.needs_photo && S.me.role !== 'parent')) { S.open = c.id; render(); document.querySelector(`[data-open="${c.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     el.classList.add('pop'); navigator.vibrate?.(30); await new Promise(r => setTimeout(r, 350));
     await markDone(c, S.members.find(m => m.id === c.member_id)); return; }
   if (d.done) { const c = S.chores.find(x => x.id === d.done); await markDone(c, S.members.find(m => m.id === c.member_id)); return; }
@@ -904,6 +925,12 @@ document.addEventListener('click', async e => {
   }
 });
 
+document.addEventListener('input', e => {
+  const id = e.target.dataset?.note; if (!id) return;
+  S.notes[id] = e.target.value;
+  const b = document.querySelector(`[data-done="${id}"]`), c = S.chores.find(x => x.id === id);
+  if (b && c) { const ck = S.checks[id] || [], all = ck.filter(Boolean).length === stepsOf(c).length, ph = !c.needs_photo || S.me.role === 'parent' || S.photos[id]; b.disabled = !(all && ph && e.target.value.trim().length > 2) || S.busy; }
+});
 document.addEventListener('change', async e => {
   const d = e.target.dataset;
   if (d.ck) { const [id, i] = d.ck.split(':'); (S.checks[id] = S.checks[id] || [])[+i] = e.target.checked; render(); }
@@ -973,6 +1000,8 @@ document.addEventListener('submit', async e => {
     ({ error } = await sb.from('chores').update(choreRow(k, fd)).eq('id', c.id)); ok = 'Mansione salvata'; if (!error) S.edit = null;
   } else if (d.rules) {
     ({ error } = await sb.from('family_settings').update({ phone_points: num(fd.get('phone_points'), 0, 200), phone_homework_points: num(fd.get('phone_homework_points'), 0, 200), argo_homework_points: num(fd.get('argo_homework_points'), 0, 200), spontaneous_multiplier: num(fd.get('spontaneous_multiplier'), 1, 3), speech_euro: num(fd.get('speech_euro'), 0, 100), updated_at: new Date().toISOString() }).eq('family_id', S.me.family_id)); ok = 'Regole salvate';
+  } else if (d.hw) {
+    ({ error } = await sb.rpc('add_homework', { p_member: d.hw, p_title: fd.get('t').trim(), p_due: fd.get('d') })); ok = 'Compito aggiunto';
   } else if (d.wish) {
     const k = S.members.find(m => m.id === d.wish), link = (fd.get('link') || '').trim();
     ({ error } = await sb.from('wishes').insert({ family_id: k.family_id, member_id: k.id, title: fd.get('title').trim(), link: /^https?:\/\//i.test(link) ? link : null })); ok = 'Desiderio aggiunto: ora mamma e babbo decidono il prezzo';
