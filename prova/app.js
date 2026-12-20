@@ -191,7 +191,7 @@ function teenView(kid) {
     const scuolaItems = [...scDaily, ...hw];
     const scN = scuolaItems.filter(c => chState(c).st !== 'todo').length, hwDone = hw.filter(c => chState(c).st !== 'todo');
     const scuola = `<section class="area a-scuola ${scuolaItems.length && scN === scuolaItems.length ? 'all' : ''}"><div class="daily-h"><span>📚 Scuola</span>${scuolaItems.length ? `<b>${scN} di ${scuolaItems.length}</b>` : ''}</div>${scuolaItems.length ? `<div class="meter"><i style="width:${scN / scuolaItems.length * 100}%"></i></div>` : ''}
-      ${scDaily.length ? `<div class="dueh">Ogni giorno</div>${scDaily.map(c => row(c, 1)).join('')}` : ''}${hwHtml}${!hwOpen.length && hw.length ? '<p class="daily-ok">Compiti tutti fatti ✨</p>' : ''}${addHw}
+      ${scDaily.length ? `<div class="dueh">Oggi</div>${scDaily.map(c => row(c, 1)).join('')}` : ''}${hwHtml}${!hwOpen.length && hw.length ? '<p class="daily-ok">Compiti tutti fatti ✨</p>' : ''}${addHw}
       ${hwDone.length ? `<details class="donebox"><summary>✓ Compiti fatti (${hwDone.length})</summary>${hwDone.map(c => row(c, 1)).join('')}</details>` : ''}</section>`;
     body = `${hero}${scuola}${area('cura', '🪥', 'Cura di te', by('cura'))}${area('casa', '🏠', 'Casa', by('casa'))}
   <section class="area a-tel"><div class="daily-h"><span>📱 Telefono</span></div>${phoneLine(kid)}</section>
