@@ -377,3 +377,16 @@ body:has(.tabbar) .fx-snd{bottom:calc(94px + env(safe-area-inset-bottom));width:
 .daily .row{border-color:rgba(0,0,0,.06)}
 .daily-ok{text-align:center;font-weight:700;margin:8px 0 6px}
 .daily.weekly{background:linear-gradient(135deg,#efeaff,#e6f3ff);border-color:#a78bfa;box-shadow:0 8px 24px rgba(120,90,250,.15)}
+/* riquadri interattivi */
+.qck{width:46px;height:46px;flex:none;border-radius:50%;border:3px dashed #ff9a5c;background:#fff;display:grid;place-items:center;font-size:22px;transition:transform .2s,background .2s,border-color .2s;animation:qbreath 2.4s ease-in-out infinite}
+.weekly .qck{border-color:#a78bfa}
+.qck:active{transform:scale(.88)}
+.qck.pop{animation:qpop .35s ease-out forwards;background:#34c38f;border:3px solid #34c38f}
+.qck.pop span{opacity:0}
+.qck.pop::after{content:'✓';color:#fff;font-size:26px;font-weight:900;position:absolute}
+.qck{position:relative}
+.qdone{width:46px;height:46px;border-radius:50%;background:#34c38f!important;color:#fff!important;display:grid;place-items:center;font-weight:900;font-size:22px}
+@keyframes qbreath{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+@keyframes qpop{0%{transform:scale(1)}50%{transform:scale(1.3)}100%{transform:scale(1)}}
+.btn[data-done]:not(:disabled){animation:qbreath 1.4s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.qck,.btn[data-done]{animation:none!important}}

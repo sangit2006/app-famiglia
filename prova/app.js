@@ -141,14 +141,14 @@ function teenView(kid) {
     return `<div class="fresh"><i style="width:${Math.max(8, r * 100)}%;background:${col}"></i></div><div class="small">${lab}</div>`;
   };
   const list = S.chores.filter(c => c.member_id === kid.id && !c.auto && !(c.source_key && c.due_on < today() && chState(c).st === 'todo')).sort((a, b) => (a.due_on || '9').localeCompare(b.due_on || '9') || a.sort - b.sort);
-  const row = c => {
+  const row = (c, quick) => {
     const s = chState(c), o = S.open === c.id && s.st === 'todo';
     const ck = S.checks[c.id] || [], steps = c.steps || [];
     const all = ck.filter(Boolean).length === steps.length;
     const needPhoto = c.needs_photo && S.me.role !== 'parent';
     const ph = S.photos[c.id], can = all && (!needPhoto || ph);
     const dbl = S.self[c.id] ? SET().spontaneous_multiplier : 1;
-    return `<div class="row"><span class="emo ${s.st}" aria-hidden="true">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '⏳' : emo(c)}</span><span class="dot ${s.st} hide">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '…' : ''}</span>
+    return `<div class="row ${quick ? 'qrow' : ''}">${quick && s.st === 'todo' ? `<button class="qck" data-quick="${c.id}" aria-label="Segna ${esc(c.title)} come fatta"><span>${emo(c)}</span></button>` : `<span class="emo ${s.st}${quick ? ' qdone' : ''}" aria-hidden="true">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '⏳' : emo(c)}</span>`}<span class="dot ${s.st} hide">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '…' : ''}</span>
     <button style="text-align:left" data-open="${c.id}" aria-expanded="${o}"><div class="tname">${esc(c.title)}</div>${c.due_on && s.st === 'todo' ? `<div class="small">per ${dIt(c.due_on)}</div>` : ''}${s.st === 'wait' ? '<div class="small">In attesa di mamma o babbo</div>' : s.st === 'ok' ? '<div class="small">Fatto</div>' : fresh(c, s)}</button>
     <span class="pts">${c.points ? '+' + (s.last ? s.last.points : c.points * dbl) : c.missed_penalty ? '<span class="small">se salti −' + c.missed_penalty + '</span>' : '0'}</span>
     ${o ? `<div class="open">${steps.map((t, i) => `<label class="step"><input type="checkbox" data-ck="${c.id}:${i}" ${ck[i] ? 'checked' : ''}>${esc(t)}</label>`).join('')}
@@ -173,8 +173,8 @@ function teenView(kid) {
     const isW = c => !isD(c) && !c.source_key && !c.due_on, weekly = list.filter(isW), wd = weekly.filter(c => chState(c).st !== 'todo').length;
     const oTodo = todo.filter(c => !isD(c) && !isW(c)), oDone = done.filter(c => !isD(c) && !isW(c));
     body = `${hero}
-  ${daily.length ? `<div class="daily ${dd === daily.length ? 'all' : ''}"><div class="daily-h"><span>☀️ Ogni giorno</span><b>${dd} di ${daily.length}</b></div><div class="meter"><i style="width:${dd / daily.length * 100}%"></i></div>${daily.map(row).join('')}${dd === daily.length ? '<p class="daily-ok">Tutto fatto per oggi ✨</p>' : ''}</div>` : ''}
-  ${weekly.length ? `<div class="daily weekly ${wd === weekly.length ? 'all' : ''}"><div class="daily-h"><span>📅 Questa settimana</span><b>${wd} di ${weekly.length}</b></div><div class="meter"><i style="width:${wd / weekly.length * 100}%"></i></div>${weekly.map(row).join('')}</div>` : ''}
+  ${daily.length ? `<div class="daily ${dd === daily.length ? 'all' : ''}"><div class="daily-h"><span>☀️ Ogni giorno</span><b>${dd} di ${daily.length}</b></div><div class="meter"><i style="width:${dd / daily.length * 100}%"></i></div>${daily.map(c => row(c, 1)).join('')}${dd === daily.length ? '<p class="daily-ok">Tutto fatto per oggi ✨</p>' : ''}</div>` : ''}
+  ${weekly.length ? `<div class="daily weekly ${wd === weekly.length ? 'all' : ''}"><div class="daily-h"><span>📅 Questa settimana</span><b>${wd} di ${weekly.length}</b></div><div class="meter"><i style="width:${wd / weekly.length * 100}%"></i></div>${weekly.map(c => row(c, 1)).join('')}</div>` : ''}
   ${phoneLine(kid)}
   ${oTodo.length ? `<h2 class="sec">📚 Compiti <span class="small nw">${oTodo.length}</span></h2><div>${oTodo.map(row).join('')}</div>` : ''}
   ${oDone.length ? `<details class="donebox"><summary>✓ Fatte (${oDone.length})${p.pending ? ` · +${p.pending} punti in attesa` : ''}</summary>${oDone.map(row).join('')}</details>` : ''}`; }
@@ -759,6 +759,10 @@ document.addEventListener('click', async e => {
     await markDone(c, kid); return;
   }
   if (d.open) { const c = S.chores.find(x => x.id === d.open); if (chState(c).st !== 'todo') return; S.open = S.open === c.id ? null : c.id; render(); return; }
+  if (d.quick) { const c = S.chores.find(x => x.id === d.quick); if (!c) return;
+    if ((c.steps || []).length || (c.needs_photo && S.me.role !== 'parent')) { S.open = c.id; render(); document.querySelector(`[data-open="${c.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    el.classList.add('pop'); navigator.vibrate?.(30); await new Promise(r => setTimeout(r, 350));
+    await markDone(c, S.members.find(m => m.id === c.member_id)); return; }
   if (d.done) { const c = S.chores.find(x => x.id === d.done); await markDone(c, S.members.find(m => m.id === c.member_id)); return; }
   if (d.ok || d.no) {
     const id = d.ok || d.no;
