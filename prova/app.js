@@ -21,7 +21,7 @@ function party(txt) {
 }
 
 // ---------- stato ----------
-const S = { phone: [], argo: [], argoRun: null, me: null, members: [], chores: [], comps: [], pts: {}, view: null, open: null, checks: {}, self: {}, photos: {}, photoUrls: {}, pair: null, newIcon: 'bed', busy: false, set: null, wishes: [], goals: [], savings: [], edit: null, goalKind: 'short', talks: [], thoughts: [], chat: null, chatBusy: false, chatRisk: false };
+const S = { notes: {}, phone: [], argo: [], argoRun: null, me: null, members: [], chores: [], comps: [], pts: {}, view: null, open: null, checks: {}, self: {}, photos: {}, photoUrls: {}, pair: null, newIcon: 'bed', busy: false, set: null, wishes: [], goals: [], savings: [], edit: null, goalKind: 'short', talks: [], thoughts: [], chat: null, chatBusy: false, chatRisk: false };
 // Impostazioni e obiettivi solo nella versione di prova finché non arriva l'ok
 const FULL = true; // dal 13 dic tutto in uso (prima: solo in /prova/)
 const SET = () => S.set || { phone_points: 10, phone_homework_points: 20, argo_homework_points: 10, spontaneous_multiplier: 2 };
@@ -152,13 +152,15 @@ function teenView(kid) {
     const ck = S.checks[c.id] || [], steps = stepsOf(c);
     const all = ck.filter(Boolean).length === steps.length;
     const needPhoto = c.needs_photo && S.me.role !== 'parent';
-    const ph = S.photos[c.id], can = all && (!needPhoto || ph);
+    const isStudy = /studi/i.test(c.title) && !c.source_key, hwT = isStudy ? S.chores.filter(x => x.member_id === c.member_id && x.source_key && x.due_on === addD(today(), 1)) : [];
+    const ph = S.photos[c.id], can = all && (!needPhoto || ph) && (!isStudy || (S.notes[c.id] || '').trim().length > 2);
     const dbl = S.self[c.id] ? SET().spontaneous_multiplier : 1;
     return `<div class="row ${quick ? 'qrow' : ''}">${quick && s.st === 'todo' ? `<button class="qck" data-quick="${c.id}" aria-label="Segna ${esc(c.title)} come fatta"><span>${emo(c)}</span></button>` : `<span class="emo ${s.st}${quick ? ' qdone' : ''}" aria-hidden="true">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '⏳' : emo(c)}</span>`}<span class="dot ${s.st} hide">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '…' : ''}</span>
     <button style="text-align:left" data-open="${c.id}" aria-expanded="${o}"><div class="tname">${c.source_key && /^[A-ZÀ-Ü ]+:/.test(c.title) ? `<span class="subj" style="--sc:${subjCol(c.title)}">${esc(c.title.split(':')[0].toLowerCase())}</span>${esc(c.title.slice(c.title.indexOf(':') + 1).trim())}` : esc(c.title)}</div>${!quick && c.due_on && s.st === 'todo' ? `<div class="small">per ${dIt(c.due_on)}</div>` : ''}${quick && (c.every_days || 0) > 1 ? `<div class="small">ogni ${c.every_days === 7 ? 'settimana' : c.every_days + ' giorni'}</div>` : ''}${s.st === 'wait' ? '<div class="small">In attesa di mamma o babbo</div>' : s.st === 'ok' ? '<div class="small">Fatto</div>' : fresh(c, s)}</button>
     <span class="pts">${c.points ? '+' + (s.last ? s.last.points : c.points * dbl) : c.missed_penalty ? '<span class="small">se salti −' + c.missed_penalty + '</span>' : '0'}</span>
     ${o ? `<div class="open">${steps.map((t, i) => `<label class="step"><input type="checkbox" data-ck="${c.id}:${i}" ${ck[i] ? 'checked' : ''}>${esc(t)}</label>`).join('')}
       ${c.needs_photo ? `<div class="photo">${ph ? `<img src="${ph.url}" alt="Foto della prova">` : ''}<label>${ph ? 'Cambia foto' : 'Aggiungi foto come prova'}<input type="file" accept="image/*" data-ph="${c.id}"></label></div>` : ''}
+      ${isStudy ? `<div class="study"><label class="lab">Cosa hai studiato?</label>${hwT.length ? `<div class="chips">${hwT.map(x => `<button type="button" class="chipb" data-studyadd="${c.id}" data-t="${esc(x.title.split(':')[0])}">+ ${esc(x.title.split(':')[0].toLowerCase())}</button>`).join('')}</div>` : '<div class="small">Domani non ci sono compiti: scrivi cosa hai ripassato o studiato.</div>'}<textarea data-note="${c.id}" rows="2" maxlength="400" placeholder="Es. Francese: esercizi p. 216; ripasso verbi">${esc(S.notes[c.id] || '')}</textarea></div>` : ''}
       ${c.points ? `<label class="tog"><input type="checkbox" data-self="${c.id}" ${S.self[c.id] ? 'checked' : ''}>L'ho fatto senza che me lo chiedessero (punti ×${SET().spontaneous_multiplier})</label>` : ''}
       <button class="btn acc" data-done="${c.id}" ${can && !S.busy ? '' : 'disabled'}>Segna come fatto</button></div>` : ''}</div>`;
   };
@@ -652,7 +654,7 @@ function parView() {
     const k = name(x.member_id), c = chore(x.chore_id), little = isLittle(k);
     return `<div class="appr"><span class="av" style="background:${k?.color || '#888'}">${esc(k?.display_name[0])}</span>
     <div><div class="tname">${esc(c?.title || 'Mansione')} <span class="nw" style="color:var(--acc)">+${x.points}</span></div>
-    <div class="small">${esc(k?.display_name)} · ${x.done_on === today() ? 'oggi' : new Date(x.done_on).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })} ${x.spontaneous ? '<span class="tag">di sua iniziativa ×2</span>' : ''}</div>
+    <div class="small">${esc(k?.display_name)} · ${x.done_on === today() ? 'oggi' : new Date(x.done_on).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })} ${x.spontaneous ? '<span class="tag">di sua iniziativa ×2</span>' : ''}</div>${x.note ? `<div class="note-q">📝 ${esc(x.note)}</div>` : ''}
     ${x.photo_path ? (S.photoUrls[x.photo_path] ? `<a href="${S.photoUrls[x.photo_path]}" target="_blank" rel="noopener"><img src="${S.photoUrls[x.photo_path]}" alt="Foto inviata"></a>` : '<div class="small">Foto in caricamento…</div>') : ''}</div>
     <div class="acts"><button class="btn acc" data-ok="${x.id}">Approva</button><button class="btn ghost" data-no="${x.id}">Non ancora</button></div></div>`;
   }).join('') : '<p class="empty">Tutto approvato. Bel lavoro, famiglia.</p>';
@@ -746,9 +748,9 @@ async function markDone(c, kid) {
       const { error } = await sb.storage.from('prove').upload(photo_path, ph.blob, { contentType: 'image/jpeg' });
       if (error) throw error;
     }
-    const { error } = await sb.from('completions').insert({ chore_id: c.id, member_id: kid.id, spontaneous: !!S.self[c.id], photo_path });
+    const { error } = await sb.from('completions').insert({ chore_id: c.id, member_id: kid.id, spontaneous: !!S.self[c.id], photo_path, note: (S.notes[c.id] || '').trim() || null });
     if (error) throw error;
-    delete S.photos[c.id]; delete S.checks[c.id]; delete S.self[c.id]; S.open = null;
+    delete S.photos[c.id]; delete S.checks[c.id]; delete S.self[c.id]; delete S.notes[c.id]; S.open = null;
     party(isLittle(kid) ? (c.points ? 'Evviva!' : 'Brava!') : 'Fatto!');
     await refresh();
   } catch (e) { toast(/Già segnata/.test(e.message) ? 'Già segnata oggi' : 'Non sono riuscito a salvare. Riprova.'); }
@@ -777,6 +779,7 @@ document.addEventListener('click', async e => {
     await markDone(c, kid); return;
   }
   if (d.open) { const c = S.chores.find(x => x.id === d.open); if (chState(c).st !== 'todo') return; S.open = S.open === c.id ? null : c.id; render(); return; }
+  if (d.studyadd) { const cur = (S.notes[d.studyadd] || '').trim(); if (!cur.toLowerCase().includes(d.t.toLowerCase())) S.notes[d.studyadd] = (cur ? cur + '; ' : '') + d.t.charAt(0) + d.t.slice(1).toLowerCase() + ': '; render(); const t = document.querySelector(`[data-note="${d.studyadd}"]`); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } return; }
   if (d.quick) { const c = S.chores.find(x => x.id === d.quick); if (!c) return;
     if (stepsOf(c).length || (c.needs_photo && S.me.role !== 'parent')) { S.open = c.id; render(); document.querySelector(`[data-open="${c.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     el.classList.add('pop'); navigator.vibrate?.(30); await new Promise(r => setTimeout(r, 350));
@@ -922,6 +925,12 @@ document.addEventListener('click', async e => {
   }
 });
 
+document.addEventListener('input', e => {
+  const id = e.target.dataset?.note; if (!id) return;
+  S.notes[id] = e.target.value;
+  const b = document.querySelector(`[data-done="${id}"]`), c = S.chores.find(x => x.id === id);
+  if (b && c) { const ck = S.checks[id] || [], all = ck.filter(Boolean).length === stepsOf(c).length, ph = !c.needs_photo || S.me.role === 'parent' || S.photos[id]; b.disabled = !(all && ph && e.target.value.trim().length > 2) || S.busy; }
+});
 document.addEventListener('change', async e => {
   const d = e.target.dataset;
   if (d.ck) { const [id, i] = d.ck.split(':'); (S.checks[id] = S.checks[id] || [])[+i] = e.target.checked; render(); }
