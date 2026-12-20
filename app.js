@@ -141,14 +141,14 @@ function teenView(kid) {
     return `<div class="fresh"><i style="width:${Math.max(8, r * 100)}%;background:${col}"></i></div><div class="small">${lab}</div>`;
   };
   const list = S.chores.filter(c => c.member_id === kid.id && !c.auto && !(c.source_key && c.due_on < today() && chState(c).st === 'todo')).sort((a, b) => (a.due_on || '9').localeCompare(b.due_on || '9') || a.sort - b.sort);
-  const row = c => {
+  const row = (c, quick) => {
     const s = chState(c), o = S.open === c.id && s.st === 'todo';
     const ck = S.checks[c.id] || [], steps = c.steps || [];
     const all = ck.filter(Boolean).length === steps.length;
     const needPhoto = c.needs_photo && S.me.role !== 'parent';
     const ph = S.photos[c.id], can = all && (!needPhoto || ph);
     const dbl = S.self[c.id] ? SET().spontaneous_multiplier : 1;
-    return `<div class="row"><span class="emo ${s.st}" aria-hidden="true">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '⏳' : emo(c)}</span><span class="dot ${s.st} hide">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '…' : ''}</span>
+    return `<div class="row ${quick ? 'qrow' : ''}">${quick && s.st === 'todo' ? `<button class="qck" data-quick="${c.id}" aria-label="Segna ${esc(c.title)} come fatta"><span>${emo(c)}</span></button>` : `<span class="emo ${s.st}${quick ? ' qdone' : ''}" aria-hidden="true">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '⏳' : emo(c)}</span>`}<span class="dot ${s.st} hide">${s.st === 'ok' ? '✓' : s.st === 'wait' ? '…' : ''}</span>
     <button style="text-align:left" data-open="${c.id}" aria-expanded="${o}"><div class="tname">${esc(c.title)}</div>${c.due_on && s.st === 'todo' ? `<div class="small">per ${dIt(c.due_on)}</div>` : ''}${s.st === 'wait' ? '<div class="small">In attesa di mamma o babbo</div>' : s.st === 'ok' ? '<div class="small">Fatto</div>' : fresh(c, s)}</button>
     <span class="pts">${c.points ? '+' + (s.last ? s.last.points : c.points * dbl) : c.missed_penalty ? '<span class="small">se salti −' + c.missed_penalty + '</span>' : '0'}</span>
     ${o ? `<div class="open">${steps.map((t, i) => `<label class="step"><input type="checkbox" data-ck="${c.id}:${i}" ${ck[i] ? 'checked' : ''}>${esc(t)}</label>`).join('')}
@@ -168,9 +168,16 @@ function teenView(kid) {
   <div class="head"><svg class="ring" viewBox="0 0 96 96"><circle cx="48" cy="48" r="40" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="9"/><circle class="arc" cx="48" cy="48" r="40" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-dasharray="${C * xp / 100} ${C}" style="--full:${C * xp / 100}px;--c:${C}px" transform="rotate(-90 48 48)"/><text x="48" y="45" text-anchor="middle" font-size="12" fill="rgba(255,255,255,.85)" font-family="Manrope">livello</text><text x="48" y="66" text-anchor="middle" font-size="26" font-weight="800" fill="#fff" font-family="Manrope">${lvl}</text></svg>
   <div><h1 class="h1">Ciao ${esc(kid.display_name)} ${doneToday >= 3 ? '🔥' : '👋'}</h1><div class="stat"><span><b>${p.points}</b> punti</span><span><b>${p.week_points}</b> questa settimana</span></div></div></div></div>`;
   let body;
-  if (tab === 'oggi') body = `${hero}${phoneLine(kid)}
-  <h2 class="sec">${todo.length ? `Da fare <span class="small nw">${todo.length}</span>` : 'Tutto fatto per oggi ✨'}</h2><div>${todo.map(row).join('') || '<p class="empty">Niente da fare. Goditela!</p>'}</div>
-  ${done.length ? `<details class="donebox"><summary>✓ Fatte (${done.length})${p.pending ? ` · +${p.pending} punti in attesa` : ''}</summary>${done.map(row).join('')}</details>` : ''}`;
+  if (tab === 'oggi') { const isD = c => (c.every_days || 1) === 1 && !c.source_key && !c.due_on;
+    const daily = list.filter(isD), dd = daily.filter(c => chState(c).st !== 'todo').length;
+    const isW = c => !isD(c) && !c.source_key && !c.due_on, weekly = list.filter(isW), wd = weekly.filter(c => chState(c).st !== 'todo').length;
+    const oTodo = todo.filter(c => !isD(c) && !isW(c)), oDone = done.filter(c => !isD(c) && !isW(c));
+    body = `${hero}
+  ${daily.length ? `<div class="daily ${dd === daily.length ? 'all' : ''}"><div class="daily-h"><span>☀️ Ogni giorno</span><b>${dd} di ${daily.length}</b></div><div class="meter"><i style="width:${dd / daily.length * 100}%"></i></div>${daily.map(c => row(c, 1)).join('')}${dd === daily.length ? '<p class="daily-ok">Tutto fatto per oggi ✨</p>' : ''}</div>` : ''}
+  ${weekly.length ? `<div class="daily weekly ${wd === weekly.length ? 'all' : ''}"><div class="daily-h"><span>📅 Questa settimana</span><b>${wd} di ${weekly.length}</b></div><div class="meter"><i style="width:${wd / weekly.length * 100}%"></i></div>${weekly.map(c => row(c, 1)).join('')}</div>` : ''}
+  ${phoneLine(kid)}
+  ${oTodo.length ? `<h2 class="sec">📚 Compiti <span class="small nw">${oTodo.length}</span></h2><div>${oTodo.map(row).join('')}</div>` : ''}
+  ${oDone.length ? `<details class="donebox"><summary>✓ Fatte (${oDone.length})${p.pending ? ` · +${p.pending} punti in attesa` : ''}</summary>${oDone.map(row).join('')}</details>` : ''}`; }
   else if (tab === 'scuola') body = `<h1 class="tab-h">📚 Scuola</h1>${registro(kid, S.me.role === 'parent') || '<p class="empty">Il registro arriva alle 14 e alle 20.</p>'}`;
   else if (tab === 'obiettivi') body = `<h1 class="tab-h">🎯 Obiettivi</h1>
   <div class="card goal"><div class="nums"><span class="tname">Questa settimana</span><span class="small nw">riparte lunedì</span></div>
@@ -752,6 +759,10 @@ document.addEventListener('click', async e => {
     await markDone(c, kid); return;
   }
   if (d.open) { const c = S.chores.find(x => x.id === d.open); if (chState(c).st !== 'todo') return; S.open = S.open === c.id ? null : c.id; render(); return; }
+  if (d.quick) { const c = S.chores.find(x => x.id === d.quick); if (!c) return;
+    if ((c.steps || []).length || (c.needs_photo && S.me.role !== 'parent')) { S.open = c.id; render(); document.querySelector(`[data-open="${c.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    el.classList.add('pop'); navigator.vibrate?.(30); await new Promise(r => setTimeout(r, 350));
+    await markDone(c, S.members.find(m => m.id === c.member_id)); return; }
   if (d.done) { const c = S.chores.find(x => x.id === d.done); await markDone(c, S.members.find(m => m.id === c.member_id)); return; }
   if (d.ok || d.no) {
     const id = d.ok || d.no;
