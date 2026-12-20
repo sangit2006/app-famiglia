@@ -1049,9 +1049,12 @@ $('#loginForm').addEventListener('submit', async e => {
   e.preventDefault();
   const email = $('#email').value.trim().toLowerCase(); $('#sendBtn').disabled = true;
   const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: HOME } });
+  const wait = s => { const b = $('#sendBtn'); b.disabled = true; setTimeout(() => { b.disabled = false; }, s * 1000); };
+  if (!error) { wait(60); msg('Fatto! Apri la tua email e tocca il link "Log In". Se non la vedi, guarda nello spam. Il link vale solo per l\'ultima email arrivata.', 'ok'); return; }
+  const rate = error.status === 429 || /rate|seconds/i.test(error.message || '');
+  if (rate) { wait(60); msg('Il link è già partito: guarda la tua email (anche nello spam). Se non arriva, puoi chiederne un altro tra un minuto.', 'ok'); return; }
   $('#sendBtn').disabled = false;
-  if (error) msg('Non sono riuscito a mandare il link. Riprova tra qualche minuto.', 'err');
-  else msg('Fatto! Apri la tua email e tocca il link "Log In". Se non la vedi, guarda nello spam.', 'ok');
+  msg('Non sono riuscito a mandare il link. Riprova tra qualche minuto, oppure entra con un codice dal telefono di mamma.', 'err');
 });
 
 async function pairWith(code) {
