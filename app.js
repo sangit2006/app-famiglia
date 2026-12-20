@@ -168,7 +168,7 @@ function teenView(kid) {
   <div class="head"><svg class="ring" viewBox="0 0 96 96"><circle cx="48" cy="48" r="40" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="9"/><circle class="arc" cx="48" cy="48" r="40" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-dasharray="${C * xp / 100} ${C}" style="--full:${C * xp / 100}px;--c:${C}px" transform="rotate(-90 48 48)"/><text x="48" y="45" text-anchor="middle" font-size="12" fill="rgba(255,255,255,.85)" font-family="Manrope">livello</text><text x="48" y="66" text-anchor="middle" font-size="26" font-weight="800" fill="#fff" font-family="Manrope">${lvl}</text></svg>
   <div><h1 class="h1">Ciao ${esc(kid.display_name)} ${doneToday >= 3 ? '🔥' : '👋'}</h1><div class="stat"><span><b>${p.points}</b> punti</span><span><b>${p.week_points}</b> questa settimana</span></div></div></div></div>`;
   let body;
-  if (tab === 'oggi') { const isD = c => (c.every_days || 1) === 1 && !c.source_key && !c.due_on;
+  if (tab === 'oggi') { const tmw = addD(today(), 1); const isD = c => ((c.every_days || 1) === 1 && !c.source_key && !c.due_on) || (c.source_key && c.due_on && c.due_on <= tmw);
     const daily = list.filter(isD), dd = daily.filter(c => chState(c).st !== 'todo').length;
     const isW = c => !isD(c) && !c.source_key && !c.due_on, weekly = list.filter(isW), wd = weekly.filter(c => chState(c).st !== 'todo').length;
     const oTodo = todo.filter(c => !isD(c) && !isW(c)), oDone = done.filter(c => !isD(c) && !isW(c));
