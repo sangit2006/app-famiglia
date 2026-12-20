@@ -177,7 +177,10 @@ function teenView(kid) {
   <div><h1 class="h1">Ciao ${esc(kid.display_name)} ${doneToday >= 3 ? '🔥' : '👋'}</h1><div class="stat"><span><b>${p.points}</b> punti</span><span><b>${p.week_points}</b> questa settimana</span></div></div></div></div>`;
   let body;
   if (tab === 'oggi') {
-    const by = a => list.filter(c => areaOf(c) === a).sort((x, y) => (x.every_days || 99) - (y.every_days || 99));
+    const tmw = addD(today(), 1), inToday = c => ((c.every_days || 1) === 1 && !c.source_key && !c.due_on) || (c.source_key && c.due_on === tmw);
+    const todayL = list.filter(inToday), td = todayL.filter(c => chState(c).st !== 'todo').length;
+    const todayBox = todayL.length ? `<div class="daily ${td === todayL.length ? 'all' : ''}"><div class="daily-h"><span>☀️ Oggi</span><b>${td} di ${todayL.length}</b></div><div class="meter"><i style="width:${td / todayL.length * 100}%"></i></div>${todayL.map(c => row(c, 1)).join('')}${td === todayL.length ? '<p class="daily-ok">Tutto fatto per oggi ✨</p>' : ''}</div>` : '';
+    const by = a => list.filter(c => areaOf(c) === a && !inToday(c)).sort((x, y) => (x.every_days || 99) - (y.every_days || 99));
     const area = (key, ic, name, items, extra = '') => {
       if (!items.length && !extra) return '';
       const n = items.filter(c => chState(c).st !== 'todo').length, open = items.filter(c => chState(c).st === 'todo'), shut = items.filter(c => chState(c).st !== 'todo');
@@ -195,7 +198,7 @@ function teenView(kid) {
     const scuola = `<section class="area a-scuola ${scuolaItems.length && scN === scuolaItems.length ? 'all' : ''}"><div class="daily-h"><span>📚 Scuola</span>${scuolaItems.length ? `<b>${scN} di ${scuolaItems.length}</b>` : ''}</div>${scuolaItems.length ? `<div class="meter"><i style="width:${scN / scuolaItems.length * 100}%"></i></div>` : ''}
       ${scDaily.length ? `<div class="dueh">Oggi</div>${scDaily.map(c => row(c, 1)).join('')}` : ''}${hwHtml}${!hwOpen.length && hw.length ? '<p class="daily-ok">Compiti tutti fatti ✨</p>' : ''}${addHw}
       ${hwDone.length ? `<details class="donebox"><summary>✓ Compiti fatti (${hwDone.length})</summary>${hwDone.map(c => row(c, 1)).join('')}</details>` : ''}</section>`;
-    body = `${hero}${scuola}${area('cura', '🪥', 'Cura di te', by('cura'))}${area('casa', '🏠', 'Casa', by('casa'))}
+    body = `${hero}${todayBox}${scuola}${area('cura', '🪥', 'Cura di te', by('cura'))}${area('casa', '🏠', 'Casa', by('casa'))}
   <section class="area a-tel"><div class="daily-h"><span>📱 Telefono</span></div>${phoneLine(kid)}</section>
   ${p.pending ? `<p class="small" style="text-align:center;margin-top:10px">+${p.pending} punti in attesa di mamma e babbo</p>` : ''}`; }
   else if (tab === 'scuola') body = `<h1 class="tab-h">📚 Scuola</h1>${registro(kid, S.me.role === 'parent') || '<p class="empty">Il registro arriva alle 14 e alle 20.</p>'}`;
@@ -296,12 +299,14 @@ function goalCards(kid) {
       return `<div class="card goal" style="margin-top:12px"><div class="nums"><span class="tname">🎯 ${esc(g.title)}</span><span class="small nw">tutto o niente</span></div>${head}${body}</div>`;
     }
     if (g.kind === 'short') {
+      const hwMiss = g.rule === 'points_hw' ? weekAll(kid, g).missed.filter(([n]) => S.chores.some(c => c.title === n && c.source_key)) : [];
+      if (hwMiss.length) return `<div class="card goal" style="margin-top:12px"><div class="nums"><span class="tname">🎯 ${esc(g.title)}</span><span class="small nw">riparte lunedì</span></div><div class="big" style="color:var(--bad)">Saltata questa settimana</div><div class="small">Compiti non fatti: ${hwMiss.slice(0, 3).map(([n, d]) => esc(cap(n, 40)) + ' (' + dIt(d) + ')').join(', ')}.</div></div>`;
       const t = g.target_points || 1, have = p.week_points || 0, pct = Math.min(100, have / t * 100), left = weekLeft();
       return `<div class="card goal" style="margin-top:12px"><div class="nums"><span class="tname">🎯 ${esc(g.title)}</span><span class="small nw">riparte lunedì</span></div>
         <div class="nums"><span class="big">${have} <span class="small">di ${t} punti</span></span></div>
         <div class="meter"><i style="width:${pct}%;background:${pct >= 100 ? 'var(--ok)' : 'var(--acc)'}"></i></div>
         <div class="small">${have >= t ? 'Ce l\'hai fatta! 🎉' : `Mancano ${t - have} punti${left ? `, hai ancora ${left === 1 ? 'domani' : left + ' giorni'}` : ', ultimo giorno'}.`}</div>
-        ${g.miss_rule ? `<div class="small">Se non arrivi: ${esc(g.miss_rule)}</div>` : ''}</div>`;
+        ${g.rule === 'points_hw' ? '<div class="small">E nessun compito di scuola saltato.</div>' : ''}${g.miss_rule ? `<div class="small">Se non arrivi: ${esc(g.miss_rule)}</div>` : ''}</div>`;
     }
     const sv = S.savings.filter(x => x.goal_id === g.id), tot = sv.reduce((a, x) => a + +x.amount, 0);
     const mine = sv.filter(x => x.source === 'figlia').reduce((a, x) => a + +x.amount, 0);
