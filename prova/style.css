@@ -405,3 +405,7 @@ body:has(.tabbar) .fx-snd{bottom:calc(94px + env(safe-area-inset-bottom));width:
 .dueh.soon{color:#e11d48}
 .subj{display:inline-block;background:var(--sc);color:#fff;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;border-radius:999px;padding:2px 8px;margin-right:6px;vertical-align:2px}
 .hwadd{margin-top:8px}
+/* modalità scura: i riquadri chiari tengono sempre il testo scuro */
+.daily,.area,.speech-cta,.ms-love,.tile,.wc,.wcard,.wishes,.wl,.drawbox,.chip,.kid,.deep-text{--ink:#1b1b1f;--soft:#6b6a70;--line:rgba(0,0,0,.1);--card:#fff;color:#1b1b1f;color-scheme:light}
+.daily .row,.area .row{color:#1b1b1f}.daily .small,.area .small{color:#5d5c63}
+.area input,.area select,.daily input{background:#fff;color:#1b1b1f}
