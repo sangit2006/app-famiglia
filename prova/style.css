@@ -376,3 +376,4 @@ body:has(.tabbar) .fx-snd{bottom:calc(94px + env(safe-area-inset-bottom));width:
 .daily .meter{margin-bottom:6px}
 .daily .row{border-color:rgba(0,0,0,.06)}
 .daily-ok{text-align:center;font-weight:700;margin:8px 0 6px}
+.daily.weekly{background:linear-gradient(135deg,#efeaff,#e6f3ff);border-color:#a78bfa;box-shadow:0 8px 24px rgba(120,90,250,.15)}

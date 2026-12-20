@@ -170,11 +170,13 @@ function teenView(kid) {
   let body;
   if (tab === 'oggi') { const isD = c => (c.every_days || 1) === 1 && !c.source_key && !c.due_on;
     const daily = list.filter(isD), dd = daily.filter(c => chState(c).st !== 'todo').length;
-    const oTodo = todo.filter(c => !isD(c)), oDone = done.filter(c => !isD(c));
+    const isW = c => !isD(c) && !c.source_key && !c.due_on, weekly = list.filter(isW), wd = weekly.filter(c => chState(c).st !== 'todo').length;
+    const oTodo = todo.filter(c => !isD(c) && !isW(c)), oDone = done.filter(c => !isD(c) && !isW(c));
     body = `${hero}
   ${daily.length ? `<div class="daily ${dd === daily.length ? 'all' : ''}"><div class="daily-h"><span>☀️ Ogni giorno</span><b>${dd} di ${daily.length}</b></div><div class="meter"><i style="width:${dd / daily.length * 100}%"></i></div>${daily.map(row).join('')}${dd === daily.length ? '<p class="daily-ok">Tutto fatto per oggi ✨</p>' : ''}</div>` : ''}
+  ${weekly.length ? `<div class="daily weekly ${wd === weekly.length ? 'all' : ''}"><div class="daily-h"><span>📅 Questa settimana</span><b>${wd} di ${weekly.length}</b></div><div class="meter"><i style="width:${wd / weekly.length * 100}%"></i></div>${weekly.map(row).join('')}</div>` : ''}
   ${phoneLine(kid)}
-  ${oTodo.length ? `<h2 class="sec">Altro da fare <span class="small nw">${oTodo.length}</span></h2><div>${oTodo.map(row).join('')}</div>` : ''}
+  ${oTodo.length ? `<h2 class="sec">📚 Compiti <span class="small nw">${oTodo.length}</span></h2><div>${oTodo.map(row).join('')}</div>` : ''}
   ${oDone.length ? `<details class="donebox"><summary>✓ Fatte (${oDone.length})${p.pending ? ` · +${p.pending} punti in attesa` : ''}</summary>${oDone.map(row).join('')}</details>` : ''}`; }
   else if (tab === 'scuola') body = `<h1 class="tab-h">📚 Scuola</h1>${registro(kid, S.me.role === 'parent') || '<p class="empty">Il registro arriva alle 14 e alle 20.</p>'}`;
   else if (tab === 'obiettivi') body = `<h1 class="tab-h">🎯 Obiettivi</h1>
