@@ -296,12 +296,14 @@ function goalCards(kid) {
       return `<div class="card goal" style="margin-top:12px"><div class="nums"><span class="tname">🎯 ${esc(g.title)}</span><span class="small nw">tutto o niente</span></div>${head}${body}</div>`;
     }
     if (g.kind === 'short') {
+      const hwMiss = g.rule === 'points_hw' ? weekAll(kid, g).missed.filter(([n]) => S.chores.some(c => c.title === n && c.source_key)) : [];
+      if (hwMiss.length) return `<div class="card goal" style="margin-top:12px"><div class="nums"><span class="tname">🎯 ${esc(g.title)}</span><span class="small nw">riparte lunedì</span></div><div class="big" style="color:var(--bad)">Saltata questa settimana</div><div class="small">Compiti non fatti: ${hwMiss.slice(0, 3).map(([n, d]) => esc(cap(n, 40)) + ' (' + dIt(d) + ')').join(', ')}.</div></div>`;
       const t = g.target_points || 1, have = p.week_points || 0, pct = Math.min(100, have / t * 100), left = weekLeft();
       return `<div class="card goal" style="margin-top:12px"><div class="nums"><span class="tname">🎯 ${esc(g.title)}</span><span class="small nw">riparte lunedì</span></div>
         <div class="nums"><span class="big">${have} <span class="small">di ${t} punti</span></span></div>
         <div class="meter"><i style="width:${pct}%;background:${pct >= 100 ? 'var(--ok)' : 'var(--acc)'}"></i></div>
         <div class="small">${have >= t ? 'Ce l\'hai fatta! 🎉' : `Mancano ${t - have} punti${left ? `, hai ancora ${left === 1 ? 'domani' : left + ' giorni'}` : ', ultimo giorno'}.`}</div>
-        ${g.miss_rule ? `<div class="small">Se non arrivi: ${esc(g.miss_rule)}</div>` : ''}</div>`;
+        ${g.rule === 'points_hw' ? '<div class="small">E nessun compito di scuola saltato.</div>' : ''}${g.miss_rule ? `<div class="small">Se non arrivi: ${esc(g.miss_rule)}</div>` : ''}</div>`;
     }
     const sv = S.savings.filter(x => x.goal_id === g.id), tot = sv.reduce((a, x) => a + +x.amount, 0);
     const mine = sv.filter(x => x.source === 'figlia').reduce((a, x) => a + +x.amount, 0);
