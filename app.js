@@ -745,7 +745,7 @@ document.addEventListener('click', async e => {
   const el = e.target.closest('button'); if (!el) return; const d = el.dataset;
   if (d.v) { S.view = d.v; S.open = null; render(); scrollTo({ top: 0 }); return; }
   if (d.tab) { S.tab = d.tab; S.open = null; render(); scrollTo({ top: 0 }); return; }
-  if (d.logout !== undefined) { await sb.auth.signOut(); location.reload(); return; }
+  if (d.logout !== undefined) { await sb.auth.signOut({ scope: 'local' }); location.reload(); return; }
   if (d.kt) {
     const c = S.chores.find(x => x.id === d.kt), s = chState(c), kid = S.members.find(m => m.id === c.member_id);
     if (s.st !== 'todo') { toast(s.st === 'ok' ? 'Già fatto, brava!' : 'Aspetta mamma o babbo'); return; }
