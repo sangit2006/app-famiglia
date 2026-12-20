@@ -168,9 +168,14 @@ function teenView(kid) {
   <div class="head"><svg class="ring" viewBox="0 0 96 96"><circle cx="48" cy="48" r="40" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="9"/><circle class="arc" cx="48" cy="48" r="40" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-dasharray="${C * xp / 100} ${C}" style="--full:${C * xp / 100}px;--c:${C}px" transform="rotate(-90 48 48)"/><text x="48" y="45" text-anchor="middle" font-size="12" fill="rgba(255,255,255,.85)" font-family="Manrope">livello</text><text x="48" y="66" text-anchor="middle" font-size="26" font-weight="800" fill="#fff" font-family="Manrope">${lvl}</text></svg>
   <div><h1 class="h1">Ciao ${esc(kid.display_name)} ${doneToday >= 3 ? '🔥' : '👋'}</h1><div class="stat"><span><b>${p.points}</b> punti</span><span><b>${p.week_points}</b> questa settimana</span></div></div></div></div>`;
   let body;
-  if (tab === 'oggi') body = `${hero}${phoneLine(kid)}
-  <h2 class="sec">${todo.length ? `Da fare <span class="small nw">${todo.length}</span>` : 'Tutto fatto per oggi ✨'}</h2><div>${todo.map(row).join('') || '<p class="empty">Niente da fare. Goditela!</p>'}</div>
-  ${done.length ? `<details class="donebox"><summary>✓ Fatte (${done.length})${p.pending ? ` · +${p.pending} punti in attesa` : ''}</summary>${done.map(row).join('')}</details>` : ''}`;
+  if (tab === 'oggi') { const isD = c => (c.every_days || 1) === 1 && !c.source_key && !c.due_on;
+    const daily = list.filter(isD), dd = daily.filter(c => chState(c).st !== 'todo').length;
+    const oTodo = todo.filter(c => !isD(c)), oDone = done.filter(c => !isD(c));
+    body = `${hero}
+  ${daily.length ? `<div class="daily ${dd === daily.length ? 'all' : ''}"><div class="daily-h"><span>☀️ Ogni giorno</span><b>${dd} di ${daily.length}</b></div><div class="meter"><i style="width:${dd / daily.length * 100}%"></i></div>${daily.map(row).join('')}${dd === daily.length ? '<p class="daily-ok">Tutto fatto per oggi ✨</p>' : ''}</div>` : ''}
+  ${phoneLine(kid)}
+  ${oTodo.length ? `<h2 class="sec">Altro da fare <span class="small nw">${oTodo.length}</span></h2><div>${oTodo.map(row).join('')}</div>` : ''}
+  ${oDone.length ? `<details class="donebox"><summary>✓ Fatte (${oDone.length})${p.pending ? ` · +${p.pending} punti in attesa` : ''}</summary>${oDone.map(row).join('')}</details>` : ''}`; }
   else if (tab === 'scuola') body = `<h1 class="tab-h">📚 Scuola</h1>${registro(kid, S.me.role === 'parent') || '<p class="empty">Il registro arriva alle 14 e alle 20.</p>'}`;
   else if (tab === 'obiettivi') body = `<h1 class="tab-h">🎯 Obiettivi</h1>
   <div class="card goal"><div class="nums"><span class="tname">Questa settimana</span><span class="small nw">riparte lunedì</span></div>

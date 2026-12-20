@@ -368,3 +368,11 @@ textarea{padding:10px 12px;min-height:80px}
 .wishadd[open] summary{display:none}
 body:has(.tabbar) .fx-snd{bottom:calc(94px + env(safe-area-inset-bottom));width:34px;height:34px;font-size:15px;opacity:.75}
 .deep-cta{background:linear-gradient(135deg,#1e1b4b,#4c1d95)!important;color:#fff}.deep-cta .small{color:rgba(255,255,255,.75)}
+/* in evidenza: le cose di ogni giorno */
+.daily{margin:16px 0 6px;padding:14px 14px 6px;border-radius:22px;background:linear-gradient(135deg,#fff4e0,#ffe3f1);border:2px solid #ffb86b;box-shadow:0 8px 24px rgba(255,120,80,.18)}
+.daily.all{border-color:#34c38f;background:linear-gradient(135deg,#e7fbef,#e9f4ff)}
+.daily-h{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:19px;margin-bottom:8px}
+.daily-h b{font-size:15px;background:#fff;border-radius:999px;padding:3px 10px}
+.daily .meter{margin-bottom:6px}
+.daily .row{border-color:rgba(0,0,0,.06)}
+.daily-ok{text-align:center;font-weight:700;margin:8px 0 6px}
