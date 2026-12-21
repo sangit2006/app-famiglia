@@ -412,3 +412,4 @@ body:has(.tabbar) .fx-snd{bottom:calc(94px + env(safe-area-inset-bottom));width:
 .study{margin:10px 0}.study textarea{width:100%;font:inherit;padding:10px 12px;border-radius:12px;border:1.5px solid rgba(0,0,0,.15);background:#fff;color:#1b1b1f;margin-top:6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.chipb{background:#eef2ff;color:#3730a3;border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px;min-height:34px}
 .note-q{margin-top:4px;padding:6px 10px;border-radius:10px;background:rgba(127,127,127,.12);font-size:14px}
+.meet .deep-text{max-height:none}

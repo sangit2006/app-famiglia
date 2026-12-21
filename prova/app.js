@@ -62,6 +62,8 @@ async function load() {
   S.phone = ph.data || []; S.argo = a.data || []; S.argoRun = ar.data?.[0] || null;
   S.set = st.data || null; S.wishes = w.data || []; S.goals = g.data || []; S.savings = sv.data || []; S.talks = tr.data || []; S.thoughts = th.data || [];
   S.extra = FULL ? ((await sb.from('chores').select('*').not('extra', 'is', null)).data || []) : [];
+  const me0 = S.members.find(x => x.user_id === S.uid);
+  S.meetings = me0?.role === 'parent' ? ((await sb.from('meetings').select('*').order('held_on', { ascending: false }).order('created_at', { ascending: false })).data || []) : [];
 }
 
 // ---------- schermate ----------
@@ -210,6 +212,57 @@ function teenView(kid) {
   else body = `<h1 class="tab-h">✨ Per me</h1>${pv ? `<p class="peek">👀 Anteprima: voi vedete tutto, Nicole solo quello acceso (${FEATS.filter(([k]) => S.set?.[k]).map(f => f[1]).join(', ') || 'per ora nessuna'}). Si accende e spegne nella sezione Genitori.</p>` : ''}${perme}`;
   return `<div class="pad teen card tabbed">${body}</div>
   <nav class="tabbar" aria-label="Sezioni">${tabs.map(([k, ic, n]) => `<button data-tab="${k}" aria-current="${k === tab ? 'page' : 'false'}"><span>${ic}</span>${n}</button>`).join('')}</nav>`;
+}
+
+// ---------- colloqui (solo genitori) ----------
+S.mrec = { stage: 'idle' };
+function meetView() {
+  const r = S.mrec, ks = kids().filter(k => !isLittle(k)), kid0 = ks[0] || kids()[0];
+  const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const rec = r.stage === 'live' ? `<div class="rec-box live"><div class="rec-top" style="position:static;justify-content:center"><span class="rec-dot"></span> Sto registrando · <span id="mrect">0:00</span></div><p class="small" style="text-align:center">Puoi bloccare lo schermo: tieni l'app aperta finché non premi "Fine".</p><button class="btn acc wide" data-mstop="1">⏹ Fine colloquio</button></div>`
+    : r.stage === 'done' ? `<div class="rec-box"><audio src="${r.url}" controls style="width:100%"></audio><div class="small" style="margin:6px 0">Durata ${fmt(r.secs || 0)}</div>
+      <div class="rec-acts"><button class="btn ghost" data-mredo="1">🗑 Butta</button><button class="btn acc" data-msave="1" ${S.busy ? 'disabled' : ''}>💾 Salva il colloquio</button></div></div>`
+    : `<div class="rec-box idle"><div class="rec-big">🎙️</div><button class="btn acc wide" data-mstart="1">🔴 Registra colloquio</button>
+      <label class="btn ghost wide" style="display:flex;align-items:center;justify-content:center;margin-top:8px">📎 Oppure carica un audio<input type="file" accept="audio/*,video/mp4" data-mfile="1" hidden></label></div>`;
+  const list = (S.meetings || []).map(m => `<div class="card meet"><div class="nums"><span class="tname">${esc(m.subject || 'Colloquio')}${m.teacher ? ' · ' + esc(m.teacher) : ''}</span><span class="small nw">${dIt(m.held_on)}</span></div>
+    ${m.audio_path ? (S.meetUrls?.[m.audio_path] ? `<audio src="${S.meetUrls[m.audio_path]}" controls style="width:100%;margin:6px 0"></audio>` : '<div class="small">Audio in caricamento…</div>') : ''}
+    ${m.summary ? `<div class="deep-text">${md(m.summary)}</div>` : `<div class="small">Riassunto: scrivi a Claude in chat "riassumi il colloquio di ${esc(m.subject || '')} del ${dIt(m.held_on)}".</div>`}
+    ${m.transcript ? `<details><summary class="small">Trascrizione completa</summary><div class="small" style="white-space:pre-wrap">${esc(m.transcript)}</div></details>` : ''}
+    <button class="del" data-mdel="${m.id}">Togli</button></div>`).join('');
+  return `<div class="pad">
+  <div class="ms-hero sp-hero"><div class="ms-blob"></div><h1>🗣️ Colloqui</h1><p>Solo per mamma e babbo: Nicole non vede questa pagina.</p></div>
+  <div class="card" style="margin-top:14px"><label class="lab">Materia o professore</label><input type="text" id="msubj" maxlength="80" placeholder="Es. Francese, prof. Rossi" value="${esc(r.subj || '')}">
+  <label class="lab">Di chi</label><select id="mkid">${kids().map(k => `<option value="${k.id}" ${k.id === (r.kid || kid0?.id) ? 'selected' : ''}>${esc(k.display_name)}</option>`).join('')}</select>
+  <div style="margin-top:12px">${rec}</div><p class="small">Ricordate di dire al professore che registrate.</p></div>
+  <h2 class="sec">Colloqui salvati</h2>${list || '<p class="empty">Ancora nessun colloquio.</p>'}
+  <button class="btn ghost wide" style="margin-top:12px" data-v="par">← Indietro</button></div>`;
+}
+async function meetUrls() {
+  S.meetUrls = S.meetUrls || {}; const need = (S.meetings || []).map(m => m.audio_path).filter(x => x && !S.meetUrls[x]);
+  if (!need.length) return; const { data } = await sb.storage.from('colloqui').createSignedUrls(need, 3600);
+  (data || []).forEach(d => { if (d.signedUrl) S.meetUrls[d.path] = d.signedUrl; }); if (data?.length && S.view === 'colloqui') render();
+}
+async function meetStart() {
+  const r = S.mrec; r.subj = $('#msubj')?.value || ''; r.kid = $('#mkid')?.value;
+  try { r.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { toast('Serve il permesso del microfono'); return; }
+  const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => window.MediaRecorder?.isTypeSupported?.(t)) || '';
+  r.chunks = []; r.mr = new MediaRecorder(r.stream, mime ? { mimeType: mime, audioBitsPerSecond: 48000 } : {}); r.type = (r.mr.mimeType || mime || 'audio/webm').split(';')[0];
+  r.mr.ondataavailable = e => e.data.size && r.chunks.push(e.data);
+  r.mr.onstop = () => { r.stream.getTracks().forEach(t => t.stop()); r.blob = new Blob(r.chunks, { type: r.type }); r.url = URL.createObjectURL(r.blob); r.stage = 'done'; clearInterval(r.tick); render(); };
+  r.mr.start(1000); r.t0 = Date.now(); r.stage = 'live'; render();
+  r.tick = setInterval(() => { r.secs = Math.round((Date.now() - r.t0) / 1000); const el = $('#mrect'); if (el) el.textContent = `${Math.floor(r.secs / 60)}:${String(r.secs % 60).padStart(2, '0')}`; }, 1000);
+  try { r.wake = await navigator.wakeLock?.request('screen'); } catch { }
+}
+async function meetSave() {
+  const r = S.mrec; if (!r.blob || S.busy) return; S.busy = true; render();
+  const subj = ($('#msubj')?.value || r.subj || '').trim(), kidId = $('#mkid')?.value || r.kid, k = S.members.find(x => x.id === kidId);
+  const ext = /mp4|m4a|aac/.test(r.type) ? 'm4a' : /mpeg/.test(r.type) ? 'mp3' : /ogg/.test(r.type) ? 'ogg' : /wav/.test(r.type) ? 'wav' : 'webm';
+  const path = `${S.me.family_id}/${crypto.randomUUID()}.${ext}`;
+  const up = await sb.storage.from('colloqui').upload(path, r.blob, { contentType: r.type });
+  if (up.error) { toast('Non sono riuscito a salvare l\'audio. Riprova.'); S.busy = false; render(); return; }
+  const { error } = await sb.from('meetings').insert({ family_id: S.me.family_id, member_id: k?.id || kidId, subject: subj || null, audio_path: path, duration_s: r.secs || null, created_by: S.me.id });
+  S.busy = false; if (error) { toast('Audio salvato, ma il colloquio non si è registrato. Riprova.'); return render(); }
+  try { r.wake?.release(); } catch { } S.mrec = { stage: 'idle' }; toast('Colloquio salvato 👍'); await refresh();
 }
 
 // ---------- desideri ----------
@@ -687,7 +740,7 @@ function parView() {
     </div>`).join('');
 
   return `<div class="pad card par">
-  <div class="par-hero"><i class="blob b1"></i><i class="blob b2"></i><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;position:relative"><h1 class="h1">Ciao ${esc(first(S.me))}</h1>${FULL ? '<button class="btn glass" data-v="set">⚙️ Impostazioni</button>' : ''}</div>
+  <div class="par-hero"><i class="blob b1"></i><i class="blob b2"></i><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;position:relative"><h1 class="h1">Ciao ${esc(first(S.me))}</h1>${FULL ? '<span style="display:flex;gap:6px"><button class="btn glass" data-v="colloqui">🗣️ Colloqui</button><button class="btn glass" data-v="set">⚙️</button></span>' : ''}</div>
   <div class="par-stats">${pend.length ? `<span><b>${pend.length}</b> da approvare</span>` : '<span>✓ tutto approvato</span>'}${kids().map(k => `<span><b>${(S.pts[k.id] || {}).week_points || 0}</b> ${esc(k.display_name)}</span>`).join('')}</div></div>
   <p class="small" style="margin:8px 0 0">Mamma e babbo hanno gli stessi poteri, ognuno col suo accesso.</p>
   <div class="edit" style="border:0;margin-top:10px"><div><div class="tname">Entra anche da un altro telefono o computer</div><div class="small">Senza email: mostra un codice e lo scrivi sull'altro dispositivo.</div></div><button class="btn ghost" data-pair="${S.me.id}">Codice</button></div>
@@ -713,12 +766,13 @@ function render() {
   else if (S.view === 'myspace') body = myspaceView();
   else if (S.view === 'discorso') body = speechView();
   else if (S.view === 'deep') body = deepView();
+  else if (S.view === 'colloqui' && parent) body = meetView();
   else { const k = viewing() || S.me; body = (parent ? `<p class="peek">Stai vedendo lo schermo di ${esc(k.display_name)}. Se segni qualcosa da qui, vale come già approvato.</p>` : '') + (isLittle(k) ? kidView(k) : teenView(k)); }
   $('#main').innerHTML = bar + body;
   if (S.view === 'spazio' || S.view === 'discorso') { const c = document.getElementById('chat'); if (c) c.scrollTop = c.scrollHeight; }
   if (S.view === 'discorso') recAttach();
   document.body.style.background = (S.view !== 'par' && S.view !== 'set' && S.view !== 'spazio' && S.view !== 'myspace' && S.view !== 'discorso' && isLittle(viewing() || S.me)) ? '#fff6d6' : '';
-  loadPhotos();
+  loadPhotos(); if (S.view === 'colloqui') meetUrls();
 }
 
 const mediaTag = p => { const u = S.mediaUrls?.[p]; if (!u) return '<div class="small">Video in caricamento…</div>'; return /\.(m4a|mp3|aac|ogg|wav)$|audio/.test(p) ? `<audio controls src="${u}"></audio>` : `<video controls playsinline src="${u}" class="th-video"></video>`; };
@@ -785,6 +839,12 @@ document.addEventListener('click', async e => {
   }
   if (d.open) { const c = S.chores.find(x => x.id === d.open); if (chState(c).st !== 'todo') return; S.open = S.open === c.id ? null : c.id; render(); return; }
   if (d.studyadd) { const cur = (S.notes[d.studyadd] || '').trim(); if (!cur.toLowerCase().includes(d.t.toLowerCase())) S.notes[d.studyadd] = (cur ? cur + '; ' : '') + d.t.charAt(0) + d.t.slice(1).toLowerCase() + ': '; render(); const t = document.querySelector(`[data-note="${d.studyadd}"]`); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } return; }
+  if (d.mstart) { await meetStart(); return; }
+  if (d.mstop) { try { S.mrec.mr?.stop(); S.mrec.wake?.release(); } catch { } return; }
+  if (d.mredo) { S.mrec = { stage: 'idle', subj: S.mrec.subj, kid: S.mrec.kid }; render(); return; }
+  if (d.msave) { await meetSave(); return; }
+  if (d.mdel) { const m = (S.meetings || []).find(x => x.id === d.mdel); if (!m) return; if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'Tocca ancora per togliere'; return; }
+    if (m.audio_path) await sb.storage.from('colloqui').remove([m.audio_path]); await sb.from('meetings').delete().eq('id', m.id); toast('Tolto'); await refresh(); return; }
   if (d.quick) { const c = S.chores.find(x => x.id === d.quick); if (!c) return;
     if (stepsOf(c).length || (c.needs_photo && S.me.role !== 'parent')) { S.open = c.id; render(); document.querySelector(`[data-open="${c.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     el.classList.add('pop'); navigator.vibrate?.(30); await new Promise(r => setTimeout(r, 350));
@@ -937,6 +997,8 @@ document.addEventListener('input', e => {
   if (b && c) { const ck = S.checks[id] || [], all = ck.filter(Boolean).length === stepsOf(c).length, ph = !c.needs_photo || S.me.role === 'parent' || S.photos[id]; b.disabled = !(all && ph && e.target.value.trim().length > 2) || S.busy; }
 });
 document.addEventListener('change', async e => {
+  if (e.target.dataset?.mfile) { const f = e.target.files?.[0]; if (!f) return; if (f.size > 100 * 1024 * 1024) { toast('File troppo grande (max 100 MB)'); return; }
+    S.mrec = { stage: 'done', blob: f, type: f.type || 'audio/mp4', url: URL.createObjectURL(f), subj: $('#msubj')?.value || '', kid: $('#mkid')?.value }; render(); return; }
   const d = e.target.dataset;
   if (d.ck) { const [id, i] = d.ck.split(':'); (S.checks[id] = S.checks[id] || [])[+i] = e.target.checked; render(); }
   if (d.self) { S.self[d.self] = e.target.checked; render(); }
