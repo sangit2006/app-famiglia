@@ -70,19 +70,29 @@ async function load() {
 const dIt = s => s ? new Date(s + 'T12:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
 const cap = (t, n = 140) => { t = String(t ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 const hm = m => { m = Math.round(m || 0); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; };
+function phoneTarget(day, quota) {
+  const s = SET();
+  if (!s.phone_steps_on || !s.phone_steps_start || day < s.phone_steps_start) return quota;
+  const w = Math.floor((new Date(day + 'T12:00') - new Date(s.phone_steps_start + 'T12:00')) / 864e5 / 7);
+  let t = Math.max(s.phone_steps_floor, s.phone_steps_from - w * s.phone_steps_down);
+  const dow = new Date(day + 'T12:00').getDay(); if (dow === 0 || dow === 6) t += s.phone_steps_weekend;
+  return t;
+}
 function phoneLine(kid) {
   const t = S.phone.find(x => x.member_id === kid.id && x.day === today());
   const y = S.phone.find(x => x.member_id === kid.id && x.day < today());
   if (!t && !y) return '';
   const ch = S.chores.find(c => c.auto && c.member_id === kid.id);
   const won = y && ch && S.comps.find(x => x.chore_id === ch.id && x.done_on === y.day);
-  const lim = t?.quota != null ? ` su ${hm(t.quota)}` : '';
-  const pct = t?.quota ? Math.min(100, t.counted_minutes / t.quota * 100) : 0;
+  const tq = t && t.quota != null ? phoneTarget(t.day, t.quota) : null, yq = y && y.quota != null ? phoneTarget(y.day, y.quota) : null;
+  const steps = SET().phone_steps_on && SET().phone_steps_start && today() >= SET().phone_steps_start;
+  const lim = tq != null ? ` su ${hm(tq)}` : '';
+  const pct = tq ? Math.min(100, t.counted_minutes / tq * 100) : 0;
   return `<div class="card goal" style="margin-top:12px"><div class="nums"><span class="tname">📱 Telefono oggi</span><span class="small nw">da Qustodio</span></div>
    <div class="nums"><span class="big">${hm(t?.counted_minutes)}<span class="small">${lim}</span></span></div>
-   ${t?.quota ? `<div class="meter"><i style="width:${pct}%;background:${pct >= 100 ? 'var(--bad)' : pct > 80 ? 'var(--warn)' : 'var(--ok)'}"></i></div>` : ''}
-   <div class="small">Sotto il limite: +${SET().phone_points} punti, +${SET().phone_homework_points} se fai anche i compiti. Si contano a mezzanotte.</div>
-   ${y ? `<div class="small">${dIt(y.day)}: ${hm(y.counted_minutes)}${y.quota != null ? ' su ' + hm(y.quota) : ''}${won ? ` · <b style="color:var(--ok)">+${won.points}</b>` : y.quota != null && y.counted_minutes > y.quota ? ' · sopra il limite' : ''}</div>` : ''}</div>`;
+   ${tq ? `<div class="meter"><i style="width:${pct}%;background:${pct >= 100 ? 'var(--bad)' : pct > 80 ? 'var(--warn)' : 'var(--ok)'}"></i></div>` : ''}
+   <div class="small">${steps ? '🪜 Traguardo a gradini: ogni settimana scende un po\'. ' : ''}Sotto il traguardo: +${SET().phone_points} punti, +${SET().phone_homework_points} se fai anche i compiti. Si contano a mezzanotte.</div>
+   ${y ? `<div class="small">${dIt(y.day)}: ${hm(y.counted_minutes)}${yq != null ? ' su ' + hm(yq) : ''}${won ? ` · <b style="color:var(--ok)">+${won.points}</b>` : yq != null && y.counted_minutes > yq ? ' · sopra il traguardo' : ''}</div>` : ''}</div>`;
 }
 function registro(kid, parent) {
   const t = today(), all = S.argo.filter(x => x.member_id === kid.id);
@@ -431,6 +441,13 @@ function setView() {
     <label class="lab">Ogni compito preso dal registro Argo</label><input type="number" name="argo_homework_points" min="0" max="200" step="5" value="${s.argo_homework_points}">
     <label class="lab">Mansione fatta senza che nessuno la chieda: punti per</label><select name="spontaneous_multiplier">${[1, 2, 3].map(n => `<option value="${n}" ${n === s.spontaneous_multiplier ? 'selected' : ''}>×${n}${n === 1 ? ' (nessun bonus)' : ''}</option>`).join('')}</select>
     <label class="lab">Ogni Prova del discorso di Nicole: euro nel salvadanaio dell'obiettivo grande</label><input type="number" name="speech_euro" min="0" max="100" step="1" value="${s.speech_euro ?? 5}">
+    <h3 class="tname" style="margin:14px 0 4px">🪜 Telefono a gradini</h3>
+    <label class="lab"><input type="checkbox" name="phone_steps_on" ${s.phone_steps_on ? 'checked' : ''}> Acceso (al posto del limite di Qustodio, solo per i punti)</label>
+    <label class="lab">Si parte dal giorno</label><input type="date" name="phone_steps_start" value="${s.phone_steps_start || today()}">
+    <label class="lab">Traguardo della prima settimana (minuti al giorno)</label><input type="number" name="phone_steps_from" min="60" max="720" step="15" value="${s.phone_steps_from ?? 270}">
+    <label class="lab">Ogni settimana scende di (minuti)</label><input type="number" name="phone_steps_down" min="0" max="120" step="5" value="${s.phone_steps_down ?? 30}">
+    <label class="lab">Fino ad arrivare a (minuti)</label><input type="number" name="phone_steps_floor" min="30" max="720" step="15" value="${s.phone_steps_floor ?? 180}">
+    <label class="lab">Sabato e domenica in più (minuti)</label><input type="number" name="phone_steps_weekend" min="0" max="240" step="15" value="${s.phone_steps_weekend ?? 60}">
     <button class="btn acc wide" style="margin-top:12px">Salva le regole</button>
     <p class="small">I nuovi punti valgono da ora in poi; quelli già guadagnati restano.</p></form>
   ${kids().map(k => `<h2 class="sec">${esc(k.display_name)}</h2>
@@ -1066,7 +1083,7 @@ document.addEventListener('submit', async e => {
     const c = S.chores.find(x => x.id === d.chore), k = S.members.find(m => m.id === c.member_id);
     ({ error } = await sb.from('chores').update(choreRow(k, fd)).eq('id', c.id)); ok = 'Mansione salvata'; if (!error) S.edit = null;
   } else if (d.rules) {
-    ({ error } = await sb.from('family_settings').update({ phone_points: num(fd.get('phone_points'), 0, 200), phone_homework_points: num(fd.get('phone_homework_points'), 0, 200), argo_homework_points: num(fd.get('argo_homework_points'), 0, 200), spontaneous_multiplier: num(fd.get('spontaneous_multiplier'), 1, 3), speech_euro: num(fd.get('speech_euro'), 0, 100), updated_at: new Date().toISOString() }).eq('family_id', S.me.family_id)); ok = 'Regole salvate';
+    ({ error } = await sb.from('family_settings').update({phone_steps_on: fd.get('phone_steps_on') === 'on', phone_steps_start: fd.get('phone_steps_start') || null, phone_steps_from: num(fd.get('phone_steps_from'), 60, 720), phone_steps_down: num(fd.get('phone_steps_down'), 0, 120), phone_steps_floor: num(fd.get('phone_steps_floor'), 30, 720), phone_steps_weekend: num(fd.get('phone_steps_weekend'), 0, 240),  phone_points: num(fd.get('phone_points'), 0, 200), phone_homework_points: num(fd.get('phone_homework_points'), 0, 200), argo_homework_points: num(fd.get('argo_homework_points'), 0, 200), spontaneous_multiplier: num(fd.get('spontaneous_multiplier'), 1, 3), speech_euro: num(fd.get('speech_euro'), 0, 100), updated_at: new Date().toISOString() }).eq('family_id', S.me.family_id)); ok = 'Regole salvate';
   } else if (d.hw) {
     ({ error } = await sb.rpc('add_homework', { p_member: d.hw, p_title: fd.get('t').trim(), p_due: fd.get('d') })); ok = 'Compito aggiunto';
   } else if (d.wish) {
